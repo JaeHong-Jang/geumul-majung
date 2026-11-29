@@ -534,11 +534,13 @@
       <label class="field"><span>나온 곳</span><select name="s-origin">${opt(ORIGINS, "쓰다가 배출")}</select></label>
       <label class="choose"><input type="checkbox" name="s-separated" checked> 다른 어구와 따로 떼어 놓음</label>
       <label class="choose"><input type="checkbox" name="s-intact" checked> 자르지 않은 온전한 상태</label>
+      <label class="choose"><input type="checkbox" name="s-deposit"> 어구보증금 표식이 붙어 있음</label>
       <p class="muted">아직 붙어 있는 것</p>${ATTACH.map((a) => `<label class="choose"><input type="checkbox" name="s-att" value="${a}"> ${a}</label>`).join("")}
-      <div class="ai-row"><button type="button" class="btn ghost" data-act="sale-check">AI 판매 판정</button><button type="button" class="btn ghost" data-act="sale-add">판매 등록</button></div>
+      <div class="ai-row"><button type="button" class="btn ghost" data-act="sale-check">판매 판정</button><button type="button" class="btn ghost" data-act="sale-add">판매 등록</button></div>
       <div id="sale-out"></div></details>`;
     return group(
       "자원 순환 판매",
+      (c && c.setAside ? kv([["따로 뗀 묶음", `${c.setAside}톤 (따로 싣고 따로 계량)`], ["처리로 갈 예상", `${c.processTons}톤`]]) : "") +
       (c && c.lots ? kv([["판매 완료", `${c.tons}톤 · 매각 ${won(c.revenue)}`], ["집하장에 남은 돈", won(c.siteGain), c.siteGain >= 0 ? "pos" : "neg"], ["그물마중 수수료", won(c.teamFee)]]) : "") +
         (lots ? `<ul class="lots">${lots}</ul>` : `<p class="muted">판매 묶음 없음. 종류별로 떼어 놓은 그물, 로프는 원료로 팔 수 있음</p>`) +
         add,
@@ -555,6 +557,7 @@
       origin: v("s-origin").value,
       separated: v("s-separated").checked,
       intact: v("s-intact").checked,
+      deposit: v("s-deposit").checked,
       attachments: [...box.querySelectorAll("[name=s-att]:checked")].map((c) => c.value),
     };
   }
@@ -829,7 +832,7 @@
         ).join(""),
         "미충족 항목은 업체 거절·추가비 사유",
       ) +
-      `<details class="group"><summary>시연 비용 가정 조정</summary><div class="card flat">` +
+      `<details class="group"><summary>운영 담당용 비용 가정 (집하장은 그대로 둠)</summary><div class="card flat">` +
       field("기존 방식 처리비 (원/톤)", "baseRate", 300000) +
       field("인수 톤당 운영료 (원)", "feeRate", 40000) +
       field("건별 팀 직접비 (원)", "directCost", 110000) +

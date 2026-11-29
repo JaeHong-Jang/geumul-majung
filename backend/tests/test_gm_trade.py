@@ -26,13 +26,16 @@ def ids(real):
 
 def test_판매_돈_계산이_수익_구조_문서와_같다():
     """01_전략/그물마중 수익 구조.md 4절 표: 1톤, 기존 처리비 33.2만 원/톤, 준비비 25.5만 원, 수수료 매각 10% + 절감 15%."""
-    rec = {"baseRate": 332000}
-    for price, team, site in [(0, 49800, 27200), (200000, 69800, 207200), (500000, 99800, 477200)]:
+    rec = {}                                                          # 기본 avoidedRate 33.2만
+    for price, team, site in [(0, 38500, 38500), (200000, 69800, 207200), (500000, 99800, 477200)]:
         m = circ.lot_money(rec, {"weight": 1}, price)
-        assert (m["teamFee"], m["siteGain"]) == (team, site)          # 문서의 5.0만·2.7만 / 7.0만·20.7만 / 10.0만·47.7만(반올림)
-    seed = circ.lot_money({"baseRate": 300000}, {"weight": 1}, 200000)   # 시연 데이터 기준(기존 처리비 30만 원)
-    assert seed == {"tons": 1, "revenue": 200000, "avoided": 300000, "prep": 255000, "saleFee": 20000, "savingFee": 45000,
-                    "teamFee": 65000, "siteGain": 180000}
+        assert (m["teamFee"], m["siteGain"]) == (team, site)          # 7.0만·20.7만 / 10.0만·47.7만. 무상은 상한이 걸려 3.85만씩
+    low = circ.lot_money({"circ": {"avoidedRate": 300000}}, {"weight": 1}, 0)      # 남는 돈 4.5만: 예전 식은 팀 4.5만·집하장 0원
+    assert (low["savingFee"], low["siteGain"]) == (22500, 22500)
+    assert circ.lot_money({"circ": {"avoidedRate": 200000}}, {"weight": 1}, 0)["savingFee"] == 0   # 남는 돈이 없으면 절감 수수료도 없다
+    seed = circ.lot_money({"baseRate": 300000}, {"weight": 1}, 200000)   # 시연 반출(처리 단가 30만)이어도 판매는 계약 단가로 센다
+    assert seed == {"tons": 1, "revenue": 200000, "avoided": 332000, "prep": 255000, "saleFee": 20000, "savingFee": 49800,
+                    "teamFee": 69800, "siteGain": 207200}
     assert circ.check_offer({"buyer": "x", "price": 0, "validUntil": "2026-12-01"})["price"] == 0   # 무상 인수 허용
     with pytest.raises(circ.RuleError):
         circ.check_offer({"buyer": "x", "price": -1, "validUntil": "2026-12-01"})
@@ -44,6 +47,12 @@ def test_판매_가능_판정():
     assert j["grade"] == "조건부" and any("50%에서 80%" in f for f in j["fixes"])
     sea = judge(circ.check_lot({**NYLON, "origin": "침적 수거"}))
     assert sea["grade"] == "처리 대상" and "열 회수" in sea["blockers"][0]
+    tagged = judge(circ.check_lot({**NYLON, "attachments": [], "deposit": True}))
+    assert tagged["grade"] == "조건부" and any("별지 제6호" in f for f in tagged["fixes"])
+    with pytest.raises(circ.RuleError):
+        circ.check_lot({**NYLON, "deposit": "있음"})
+    rec = {"weight": 5, "sales": [{"weight": 1.2, "status": "offering"}]}
+    assert circ.circulation(rec)["setAside"] == 1.2 and circ.circulation(rec)["processTons"] == 3.8
     mixed = judge(circ.check_lot({**NYLON, "separated": False}))
     assert mixed["grade"] == "처리 대상" and any("종류별로" in f for f in mixed["fixes"])
 
@@ -55,6 +64,9 @@ def test_떼어_놓은_묶음을_판정하고_팔기까지(real, ids):
     kms = [b["km"] for b in chk["buyers"] if b["km"] is not None]
     assert kms == sorted(kms)
     assert any(f["text"].startswith("판정: 조건부") for f in chk["facts"])
+    dep = real.post("/v1/gm/shipments/SS-2611-005/sales/check", json={"lot": {**NYLON, "deposit": True}}, headers=site).json()
+    assert any("별지 제6호" in f for f in dep["fixes"])
+    assert any(e["ref"] == "fa-81" for f in dep["facts"] for e in f["evidence"])   # 보증금 문장이 법 근거와 함께 게이트를 통과
     sea = real.post("/v1/gm/shipments/SS-2611-005/sales", json={"lot": {**NYLON, "origin": "조업 중 인양"}}, headers=site)
     assert sea.status_code == 409 and "열 회수" in sea.json()["detail"]
     s = real.post("/v1/gm/shipments/SS-2611-005/sales", json={"lot": NYLON}, headers=site).json()
@@ -64,7 +76,7 @@ def test_떼어_놓은_묶음을_판정하고_팔기까지(real, ids):
                      headers=site).status_code == 403
     o = real.post("/v1/gm/shipments/SS-2611-005/sales/S1/offers", json={"price": 210000, "validUntil": "2026-12-03"}, headers=rec).json()
     first = o["sales"][-1]["offers"][-1]
-    assert first["buyer"] == "가상 재생나일론 업체" and first["money"]["revenue"] == 252000 and first["money"]["teamFee"] == 79200
+    assert first["buyer"] == "가상 재생나일론 업체" and first["money"]["revenue"] == 252000 and first["money"]["teamFee"] == 84960   # 1.2톤·21만: 2.52만 + 5.976만
     real.post("/v1/gm/shipments/SS-2611-005/sales/S1/offers", json={"buyer": "가상 PP 업체", "price": 180000, "validUntil": "2026-12-03"},
               headers=op)
     mk = real.get("/v1/gm/market", headers=rec).json()

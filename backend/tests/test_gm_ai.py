@@ -40,6 +40,8 @@ def test_말로_반출_등록_칸을_채우고_빈칸은_묻는다(real, ids):
     assert any(s["id"] == "gm_intake" for s in r.json()["steps"])
     heap = real.post("/v1/gm/intake", json={"text": "통발 그물 3톤 그냥 더미로 쌓아 둠 내일"}, headers=H(ids["site"])).json()["fields"]
     assert (heap["packaging"], heap["bags"]) == ("더미", 0)
+    field = real.post("/v1/gm/intake", json={"text": "삼중망 2톤 아바 다 뗐고 발돌도 뺐음 내일"}, headers=H(ids["site"])).json()["fields"]
+    assert field["kind"] == "폐자망" and set(field["checks"]) == {"부착 로프 분리", "금속 고리·추 제거"}   # 현장어
     part = real.post("/v1/gm/intake", json={"text": "통발 그물 내일"}, headers=H(ids["site"])).json()
     assert any("직접 입력 필요" in x["text"] for x in part["facts"])
     assert any("오전 9시" in x["text"] for x in part["facts"])

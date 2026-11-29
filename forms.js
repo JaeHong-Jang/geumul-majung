@@ -687,21 +687,28 @@
     if (!online()) return "";
     const c = record.circulation;
     const lots = record.sales || [];
-    const sum = c?.lots
+    // 떼어 놓은 묶음(판매 중 포함)은 따로 싣고 따로 계량. 나머지가 처리 흐름으로 가는 예상 톤
+    const split = c?.setAside
+      ? description([
+          ["따로 뗀 묶음", `${weight(c.setAside)} (따로 싣고 따로 계량)`],
+          ["처리로 갈 예상", weight(c.processTons)],
+        ])
+      : "";
+    const sum = split + (c?.lots
       ? description([
           ["판매 완료", `${c.lots}묶음 · ${weight(c.tons)}`],
           ["매각액", amount(c.revenue)],
           ["집하장 몫", amount(c.siteGain)],
           ["그물마중 수수료", amount(c.teamFee)],
         ])
-      : "";
+      : "");
     const select = (label, name, list, value) =>
       field(label, name, value, { options: list, required: false });
     const add = `<details class="lot-new" data-lot-new${lots.length ? "" : " open"}><summary>떼어 놓은 묶음 판매 등록</summary>
       <div class="sheet-grid">${select("어구 종류", "s_kind", GEAR, "폐자망")}${select("재질", "s_material", MATS, "나일론")}${numericField("중량 (톤)", "s_weight", "", { required: false, step: "0.001" })}${select("나온 곳", "s_origin", ORIGINS, "쓰다가 배출")}
-      <fieldset class="checks field-wide"><legend>묶음 상태</legend><label><input type="checkbox" name="s_separated" checked> 다른 어구와 따로 떼어 놓음</label><label><input type="checkbox" name="s_intact" checked> 자르지 않은 온전한 상태</label></fieldset>
+      <fieldset class="checks field-wide"><legend>묶음 상태</legend><label><input type="checkbox" name="s_separated" checked> 다른 어구와 따로 떼어 놓음</label><label><input type="checkbox" name="s_intact" checked> 자르지 않은 온전한 상태</label><label><input type="checkbox" name="s_deposit"> 어구보증금 표식이 붙어 있음</label></fieldset>
       <fieldset class="checks field-wide"><legend>아직 붙어 있는 것</legend>${ATTACH.map((a) => `<label><input type="checkbox" name="s_att" value="${esc(a)}"> ${esc(a)}</label>`).join("")}</fieldset></div>
-      <div class="trade-actions"><button type="button" class="btn btn-secondary btn-sm" data-trade="check">AI 판매 판정</button><button type="button" class="btn btn-secondary btn-sm" data-trade="add">판매 등록</button></div>
+      <div class="trade-actions"><button type="button" class="btn btn-secondary btn-sm" data-trade="check">판매 판정</button><button type="button" class="btn btn-secondary btn-sm" data-trade="add">판매 등록</button></div>
       <div data-sale-out aria-live="polite"></div><p class="trade-error" role="alert" hidden></p></details>`;
     return `<section class="sheet-section trade" id="trade-sales"><h3>자원 순환 판매</h3><p class="sheet-note">종류별로 떼어 놓은 그물·로프는 재활용 원료로 팔고 나머지만 처리. 매입가는 업체 제안으로만 받고, 준비비(섬 작업·추가 운송)와 수수료율은 팀 가정</p>${sum}${lots.length ? `<ul class="lot-list">${lots.map(lotCard).join("")}</ul>` : ""}${add}</section>`;
   }
@@ -715,6 +722,7 @@
       origin: v("s_origin").value,
       separated: v("s_separated").checked,
       intact: v("s_intact").checked,
+      deposit: v("s_deposit").checked,
       attachments: [...box.querySelectorAll("[name=s_att]:checked")].map(
         (c) => c.value,
       ),
