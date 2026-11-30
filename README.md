@@ -5,6 +5,7 @@
 | 무엇 | 어디 |
 |---|---|
 | 그물마중 앱(어민·집하장 / 사업자 역할 전환) | `app/`, 계산 규칙 `model.js`, 서버 연결 `gm-api.js` |
+| **새 앱: 어민 앱 · 사업자 앱(React, app/ 기능을 옮겨 새 디자인)** | `frontend/gm/`, `frontend/src/gm/` · 실행·구조 `docs/GEUMUL_APP.md` |
 | 모바일 웹(집하장·처리업체) | `app/` |
 | 서버 API | `backend/app/features/gm/`(반출·판매·서류), `backend/app/agents/gm/`(판매 판정·서류 안내·말로 등록·법 점검·계량증명서 읽기) |
 | 설계 문서 | `docs/GEUMUL_SYSTEM.md`, `docs/GEUMUL_API.md`, `docs/GEUMUL_BACKEND.md` |
