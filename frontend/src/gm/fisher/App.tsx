@@ -1,8 +1,8 @@
 // 그물마중 어민 앱(어민·집하장): 홈 · 수거 목록 · 수거 신청 · 결과 확인 · 안내
 // 기능은 팀원 app/app.js(어민 역할) 그대로, 화면은 그물마중 디자인(폭풍 바다의 삼지창)
 import { useEffect, useRef, useState } from "react";
-import { type Fact, type Rec, M, server, useStore, save, toast, start, amt, man, short, day, byDate, totals, nameOf, todos, CHECK } from "../shared/store";
-import { Icon, Trident, Waves, TabBar, TopBar, Toasts, Card, Group, KV, Err, FlowCard, Bars, TodoRow, Table, type Tab, useRoute, go, shrink } from "../shared/ui";
+import { type Fact, type Rec, M, server, useStore, save, toast, start, amt, man, short, day, dday, byDate, totals, nameOf, todos, CHECK } from "../shared/store";
+import { Icon, Trident, Waves, TabBar, TopBar, Toasts, Group, KV, Err, Prongs, Steps, TodoRow, Table, type Tab, useRoute, go, shrink, StatusRow, HeroCard, Metrics, SectionHead, QuickTile, photoOf } from "../shared/ui";
 import { ListScreen, Detail, RulesScreen, GuideSheet, activeOf, tonsOf } from "../shared/screens";
 
 const ONBOARD = "gm:fisher:onboarded";
@@ -35,7 +35,7 @@ export default function App() {
   const TABS: Tab[] = [
     { key: "home", label: "홈", icon: "home" },
     { key: "list", label: "수거 목록", icon: "list" },
-    { key: "new", label: "수거 신청", icon: "plus" },
+    { key: "new", label: "사진 찍고 신청", icon: "camera", center: true },
     { key: "settle", label: "결과 확인", icon: "check", count: unsigned },
     { key: "guide", label: "안내", icon: "info", sheet: true },
   ];
@@ -51,7 +51,7 @@ export default function App() {
     ) : view === "rules" ? (
       <RulesScreen />
     ) : (
-      <Home />
+      <Home onMenu={() => setGuide(true)} />
     );
   return (
     <div className="app app-fisher">
@@ -114,44 +114,55 @@ function Onboarding({ done }: { done: () => void }) {
   );
 }
 
-// ── 홈: 수거 신청 · 진행 중인 수거 · 수거 현황 · 할 일 ─────────────────
-function Home() {
+// ── 홈(레퍼런스 형태): 상태 알약 · 사진 히어로 · 지표 · 빠른 메뉴 · 할 일 ─────────
+function Home({ onMenu }: { onMenu: () => void }) {
   const { items, acks, warn } = useStore();
   const active = activeOf(items);
   const byDay = [...items].sort(byDate);
   const next = byDay.find((r) => r.status !== "settled" && day(r.departure) >= M.DEMO_DATE);
   const list = todos(items, acks);
+  const unsigned = items.filter((r) => r.status === "settled" && !acks[r.id]).length;
   return (
-    <>
-      <TopBar title="그물마중" logo right={<span className="t-caption">삽시도 어촌계</span>} />
-      <main className="page">
-        {warn && <p className="warn">저장 기록 일부 읽기 실패 · 예시 자료로 표시</p>}
-        <a className="card cta" href="#/new">
-          <span className="cta-ic">
-            <Icon name="plus" size={30} />
-          </span>
-          <span className="stack0 grow">
-            <span className="t-section">수거 신청</span>
-            <span className="t-caption">사진 한 장 찍고 고르기만 하면 돼요</span>
-          </span>
-          <Icon name="chevron" />
-        </a>
-        <FlowCard title="진행 중인 수거" r={next} now={next ? (list.find((t) => t.r === next)?.what ?? "") : ""} />
-        <Card title="수거 현황" more="#/list">
-          <p className="t-caption">
-            진행 중 {active.length}건 · {amt(tonsOf(active))}톤{next ? ` · 다음 출발 ${short(next.departure)}` : ""}
-          </p>
-          <Bars list={byDay} pick={next} />
-        </Card>
-        <Card title={`할 일 ${list.length}`}>{list.length ? list.map((t, k) => <TodoRow key={k} t={t} />) : <p className="t-body muted">할 일 없음</p>}</Card>
-        <a className="card row-link" href="#/rules">
-          <Icon name="shield" />
-          <b className="t-section grow">보내기 전 지킬 것</b>
-          <small className="t-caption">6가지</small>
-          <Icon name="chevron" size={20} />
-        </a>
-      </main>
-    </>
+    <main className="page page-home">
+      <StatusRow
+        title="삽시도 어촌계"
+        sub="기기 저장"
+        chip={
+          <>
+            <Icon name="anchor" size={18} /> {next ? `${dday(next.departure)} ${next.departure.slice(11, 16)}` : "배편 없음"}
+          </>
+        }
+        onMenu={onMenu}
+      />
+      {warn && <p className="warn">저장 기록 일부 읽기 실패 · 예시 자료로 표시</p>}
+      {next ? (
+        <HeroCard photo={photoOf(next)} title={`${nameOf(next)} · ${amt(next.weight)}톤`} sub={`지금 ${list.find((t) => t.r === next)?.what ?? ""}`} cta={{ label: "자세히", href: `#/s/${encodeURIComponent(next.id)}` }}>
+          <div className="hero-steps">
+            <Prongs r={next} />
+            <Steps r={next} />
+          </div>
+        </HeroCard>
+      ) : (
+        <HeroCard photo="/photos/gm/port.jpg" title="진행 중 수거 없음" sub="사진 한 장이면 신청할 수 있어요" cta={{ label: "신청", href: "#/new" }} />
+      )}
+      <Metrics
+        items={[
+          ["list", "진행 중", `${active.length}건`],
+          ["scale", "모은 무게", `${amt(tonsOf(active))}톤`],
+          ["sign", "서명 대기", `${unsigned}건`],
+        ]}
+      />
+      <SectionHead title="빠른 메뉴" more={{ href: "#/rules", label: "지킬 것" }} />
+      <div className="quick-grid">
+        <QuickTile dark photo="/photos/gm/floats.jpg" icon="camera" title="사진으로 신청" sub="한 장이면 돼요" href="#/new" />
+        <QuickTile icon="sign" title="결과 확인 서명" sub={unsigned ? `${unsigned}건 남았어요` : "다 했어요"} href="#/settle" count={unsigned} />
+        <QuickTile icon="list" title="수거 목록" sub={`${items.length}건 기록`} href="#/list" />
+        <QuickTile icon="shield" title="보내기 전 지킬 것" sub="6가지" href="#/rules" />
+      </div>
+      <SectionHead title={`할 일 ${list.length}`} />
+      <section className="card">{list.length ? list.map((t, k) => <TodoRow key={k} t={t} />) : <p className="t-body muted">할 일 없음</p>}</section>
+      <p className="t-caption center">{short(M.DEMO_DATE)} 기준 · 날짜·금액은 예시</p>
+    </main>
   );
 }
 

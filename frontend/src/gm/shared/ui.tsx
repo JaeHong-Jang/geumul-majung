@@ -35,6 +35,12 @@ const PATHS: Record<string, string> = {
   mic: "M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3",
   search: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4",
   camera: "M4 8h3l2-3h6l2 3h3v11H4zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z",
+  anchor: "M12 5a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM12 5v16M5 12H3a9 9 0 0 0 18 0h-2M8 9h8",
+  scale: "M12 4v16M5 8h14M5 8l-3 7h6zM19 8l-3 7h6zM8 20h8",
+  bolt: "M13 2 4 14h7l-1 8 9-12h-7z",
+  dots: "M5 12h.01M12 12h.01M19 12h.01",
+  sign: "M4 20h16M6 16l9.5-9.5a2.1 2.1 0 0 1 3 3L9 19H6z",
+  doc: "M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6",
   shield: "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z",
 };
 export function Icon({ name, size = 24 }: { name: string; size?: number }) {
@@ -78,19 +84,27 @@ export interface Tab {
   icon: string;
   count?: number;
   sheet?: boolean;
+  center?: boolean;
+  href?: string;
 }
 export function TabBar({ tabs, active, onSheet }: { tabs: Tab[]; active: string; onSheet?: () => void }) {
   return (
     <nav className="tabbar" aria-label="하단 메뉴">
       {tabs.map((t) =>
-        t.sheet ? (
+        t.center ? (
+          <a key={t.key} className="tab-center" href={t.href ?? "#/" + t.key} aria-label={t.label}>
+            <span>
+              <Icon name={t.icon} size={28} />
+            </span>
+          </a>
+        ) : t.sheet ? (
           <button key={t.key} type="button" onClick={onSheet}>
-            <Icon name={t.icon} size={26} />
+            <Icon name={t.icon} size={24} />
             {t.label}
           </button>
         ) : (
           <a key={t.key} href={"#/" + t.key} aria-current={t.key === active ? "page" : undefined} style={{ position: "relative" }}>
-            <Icon name={t.icon} size={26} />
+            <Icon name={t.icon} size={24} />
             {t.label}
             {!!t.count && (
               <span className="tab-count" aria-label={`${t.count}건`}>
@@ -347,3 +361,162 @@ export const shrink = (file: File, max = 800, quality = 0.75) =>
     img.onerror = () => no(new Error("사진을 열 수 없음"));
     img.src = URL.createObjectURL(file);
   });
+
+// ── 레퍼런스 형태: 상태 알약 · 사진 히어로 · 지표 줄 · 빠른 메뉴 · 사진 격자 ──────────
+/** 사진이 없는 수거 기록에는 그물 종류에 맞는 예시 사진(public/photos/gm, 출처는 안내에 표시) */
+const DEFAULT_PHOTOS: Record<string, string[]> = {
+  폐자망: ["gillnet", "floats"],
+  폐어망: ["floats", "gillnet"],
+  "폐통발 그물": ["heap", "nylon"],
+  "혼합 그물": ["heap", "sea"],
+  폐로프: ["nylon", "heap"],
+};
+export const photoOf = (r: Rec) => {
+  if (r.photo) return r.photo;
+  const list = DEFAULT_PHOTOS[r.kind] ?? ["floats", "heap"];
+  const n = [...r.id].reduce((a, c) => a + c.charCodeAt(0), 0);
+  return `/photos/gm/${list[n % list.length]}.jpg`;
+};
+export const PHOTO_CREDITS = [
+  "대천항 · Yu Nam-hae · 공공누리 1유형",
+  "그물 더미 · Carla Stanley · 퍼블릭 도메인",
+  "그물과 로프 · Environment Agency · OGL 3",
+  "뜸줄 그물 · Bernard Spragg · CC0",
+  "자망과 부표 · W.carter · CC BY-SA 4.0",
+  "바다에서 건진 그물 · National Marine Sanctuaries · 퍼블릭 도메인",
+];
+export function StatusRow({ title, sub, chip, onMenu }: { title: string; sub: string; chip?: ReactNode; onMenu?: () => void }) {
+  const { online } = useStore();
+  return (
+    <header className="status-row">
+      <div className="status-pill">
+        <span className="status-ic">
+          <Trident size={22} lit={3} />
+        </span>
+        <span className="stack0">
+          <b>{title}</b>
+          <small>
+            <i className={"dot" + (online ? " on" : "")} />
+            {online ? "서버 연결됨" : sub}
+          </small>
+        </span>
+      </div>
+      {chip && <span className="status-chip">{chip}</span>}
+      {onMenu && (
+        <button type="button" className="status-chip round" aria-label="안내" onClick={onMenu}>
+          <Icon name="dots" />
+        </button>
+      )}
+    </header>
+  );
+}
+export function HeroCard({ photo, title, sub, cta, children }: { photo: string; title: string; sub: string; cta?: { label: string; href: string }; children?: ReactNode }) {
+  return (
+    <section className="hero">
+      <div className="hero-img" style={{ backgroundImage: `url("${photo}")` }} />
+      <div className="hero-body">
+        <div className="stack0 grow">
+          <b className="hero-title">{title}</b>
+          <small>{sub}</small>
+        </div>
+        {cta && (
+          <a className="pill" href={cta.href}>
+            {cta.label} <Icon name="chevron" size={16} />
+          </a>
+        )}
+      </div>
+      {children}
+    </section>
+  );
+}
+export function Metrics({ items }: { items: [string, string, string][] }) {
+  return (
+    <section className="metrics">
+      {items.map(([icon, label, value]) => (
+        <div key={label}>
+          <Icon name={icon} size={22} />
+          <span className="stack0">
+            <small>{label}</small>
+            <b>{value}</b>
+          </span>
+        </div>
+      ))}
+    </section>
+  );
+}
+export function SectionHead({ title, more }: { title: string; more?: { href: string; label: string } }) {
+  return (
+    <div className="sec-head">
+      <h2>{title}</h2>
+      {more && (
+        <a href={more.href}>
+          {more.label} <Icon name="chevron" size={14} />
+        </a>
+      )}
+    </div>
+  );
+}
+export function QuickTile({ icon, title, sub, href, dark, photo, count }: { icon: string; title: string; sub: string; href: string; dark?: boolean; photo?: string; count?: number }) {
+  return (
+    <a className={"quick" + (dark ? " dark" : "")} href={href} style={dark && photo ? { backgroundImage: `linear-gradient(180deg, rgb(15 60 58 / 55%), rgb(11 42 41 / 92%)), url("${photo}")` } : undefined}>
+      <div className="quick-top">
+        <span className="quick-ic">
+          <Icon name={icon} size={22} />
+        </span>
+        <span className="stack0">
+          <b>{title}</b>
+          {dark && <small>{sub}</small>}
+        </span>
+      </div>
+      <div className="quick-foot">
+        {!dark && <small>{sub}</small>}
+        {!!count && <span className="quick-count">{count}</span>}
+        <span className="quick-go">
+          <Icon name="chevron" size={16} />
+        </span>
+      </div>
+    </a>
+  );
+}
+export function GalleryHead({ photo, title, sub, search, onSearch }: { photo: string; title: string; sub: string; search: string; onSearch: (v: string) => void }) {
+  const [open, setOpen] = useState(!!search);
+  return (
+    <section className="gallery-head" style={{ backgroundImage: `linear-gradient(180deg, transparent 35%, rgb(233 240 239 / 96%) 100%), url("${photo}")` }}>
+      <div className="gallery-title">
+        <span className="stack0 grow">
+          <b>{title}</b>
+          <small>{sub}</small>
+        </span>
+        <button type="button" className="search-btn" aria-label="검색" aria-expanded={open} onClick={() => setOpen(!open)}>
+          <Icon name="search" size={22} />
+        </button>
+      </div>
+      {open && (
+        <label className="gallery-search">
+          <span className="sr">검색</span>
+          <input type="search" placeholder="그물 종류, 날짜(11.27) 검색" value={search} onChange={(e) => onSearch(e.target.value)} />
+        </label>
+      )}
+    </section>
+  );
+}
+export function PhotoCard({ r }: { r: Rec }) {
+  return (
+    <a className="pcard" href={`#/s/${encodeURIComponent(r.id)}`} style={{ backgroundImage: `linear-gradient(180deg, transparent 40%, rgb(8 24 30 / 82%) 100%), url("${photoOf(r)}")` }}>
+      <span className={"pcard-badge st-" + r.status}>{NAMES[r.status]}</span>
+      <span className="pcard-foot">
+        <span className="stack0 grow">
+          <b>
+            {r.kind.replace(/^폐/, "")} {amt(r.weight)}톤
+          </b>
+          <small>
+            {short(r.departure)} 출발 · {dday(r.departure)}
+          </small>
+        </span>
+        <span className="pcard-go">
+          <Icon name="chevron" size={16} />
+        </span>
+      </span>
+    </a>
+  );
+}

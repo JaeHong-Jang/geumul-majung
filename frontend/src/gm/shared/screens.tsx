@@ -7,58 +7,40 @@ import {
   won, man, tons, amt, kg, day, sailed, when, short, dday, sum, nameOf, mat, qName, qLabel, totals,
   NAMES, CHECK, ROUTE, RULES,
 } from "./store";
-import { Icon, TopBar, Group, KV, StatusBadge, Empty, Err, Prongs, Steps, Table, Sheet, go, shrink } from "./ui";
+import { TopBar, Group, KV, StatusBadge, Empty, Err, Prongs, Steps, Table, Sheet, go, shrink, GalleryHead, PhotoCard, SectionHead, PHOTO_CREDITS, photoOf } from "./ui";
 
-// ── 수거 목록(검색 + 상태 고르기 + 표) ─────────────────────────────
+// ── 수거 목록(갤러리형: 사진 머리 + 검색 + 상태 칩 + 사진 2열) ───────────────
 export function ListScreen({ biz, filter }: { biz: boolean; filter: string }) {
   const { items } = useStore();
   const [term, setTerm] = useState("");
-  const rows = items.filter(
-    (r) =>
-      (!filter || r.status === filter) &&
-      (!term || [r.kind, r.material, r.facility, short(r.departure)].some((v) => v.toLowerCase().includes(term.toLowerCase()))),
-  );
+  const rows = [...items]
+    .sort((a, b) => b.departure.localeCompare(a.departure))
+    .filter(
+      (r) =>
+        (!filter || r.status === filter) &&
+        (!term || [r.kind, r.material, r.facility, short(r.departure)].some((v) => v.toLowerCase().includes(term.toLowerCase()))),
+    );
   return (
-    <>
-      <TopBar title={biz ? "수거 관리" : "수거 목록"} logo />
-      <main className="page">
-        <label className="search">
-          <Icon name="search" size={22} />
-          <input type="search" placeholder="그물 종류, 날짜(11.27) 검색" value={term} onChange={(e) => setTerm(e.target.value)} autoComplete="off" />
-        </label>
-        <div className="seg" role="group" aria-label="상태">
-          {[["", "전체"], ...Object.entries(NAMES)].map(([v, l]) => (
-            <a key={v} href={"#/list" + (v ? "/" + v : "")} aria-current={(filter || "") === v ? "true" : undefined}>
-              {l}
-            </a>
+    <main className="page page-gallery">
+      <GalleryHead photo="/photos/gm/port.jpg" title={biz ? "수거 관리" : "수거 목록"} sub={biz ? "섬에서 들어온 수거를 한눈에" : "우리 섬에서 내보낸 그물 기록"} search={term} onSearch={setTerm} />
+      <div className="chip-bar" role="group" aria-label="상태">
+        {[["", "전체"], ...Object.entries(NAMES)].map(([v, l]) => (
+          <a key={v} href={"#/list" + (v ? "/" + v : "")} aria-current={(filter || "") === v ? "true" : undefined}>
+            {l}
+          </a>
+        ))}
+      </div>
+      <SectionHead title={`최근 수거 ${rows.length}`} {...(biz ? {} : { more: { href: "#/new", label: "새로 신청" } })} />
+      {rows.length ? (
+        <div className="pgrid">
+          {rows.map((r) => (
+            <PhotoCard key={r.id} r={r} />
           ))}
         </div>
-        <section className="card">
-          <Table cols={["그물", "톤·n", "출발·n", "상태"]} className="t-list">
-            {rows.length ? (
-              rows.map((r) => (
-                <a key={r.id} className="trow" href={`#/s/${encodeURIComponent(r.id)}`}>
-                  <span className="with-thumb">
-                    {r.photo ? <img src={r.photo} alt="" /> : <i aria-hidden="true" />}
-                    <span>
-                      <b>{r.kind}</b>
-                      <small>{mat(r.material)}</small>
-                    </span>
-                  </span>
-                  <span className="n">{amt(r.weight)}</span>
-                  <span className="n">{short(r.departure)}</span>
-                  <span>
-                    <StatusBadge r={r} />
-                  </span>
-                </a>
-              ))
-            ) : (
-              <p className="t-caption pad">찾는 수거 없음</p>
-            )}
-          </Table>
-        </section>
-      </main>
-    </>
+      ) : (
+        <Empty title="찾는 수거 없음" body="다른 상태나 검색어로 찾아볼 수 있어요" />
+      )}
+    </main>
   );
 }
 
@@ -96,6 +78,14 @@ export function GuideSheet({ open, close, biz }: { open: boolean; close: () => v
         <li>두 앱은 같은 자료를 봐요. 한쪽에서 바꾸면 다른 쪽에 보여요</li>
       </ul>
       <p className="t-caption">모든 날짜·금액은 예시 값 · 기준일 2026. 11. 27.</p>
+      <details className="more">
+        <summary>사진 출처</summary>
+        <ul className="t-caption guide">
+          {PHOTO_CREDITS.map((c) => (
+            <li key={c}>{c}</li>
+          ))}
+        </ul>
+      </details>
       {biz ? (
         <a className="btn line" href="/gm/fisher/">
           어민 앱 열기
@@ -155,7 +145,7 @@ export function Detail({ id, biz }: { id: string; biz: boolean }) {
       <TopBar title={nameOf(r)} back />
       <main className="page">
         <section className="card ohead">
-          {r.photo && <img className="ohead-photo" src={r.photo} alt={`${r.kind} 사진`} />}
+          <img className="ohead-photo" src={photoOf(r)} alt={r.photo ? `${r.kind} 사진` : `${r.kind} 예시 사진`} />
           <div className="between">
             <small className="t-caption">
               {when(r.departure)} 출발 · {mat(r.material)}

@@ -1,0 +1,16 @@
+{
+  "name": "그물마중 어민",
+  "short_name": "그물마중",
+  "lang": "ko",
+  "start_url": "/gm/fisher/",
+  "scope": "/gm/fisher/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#E8EFEE",
+  "theme_color": "#E8EFEE",
+  "icons": [
+    { "src": "/gm-icons/fisher-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/gm-icons/fisher-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/gm-icons/fisher-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

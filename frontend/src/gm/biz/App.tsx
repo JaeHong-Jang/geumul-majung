@@ -1,8 +1,8 @@
 // 그물마중 사업자 앱: 현황 · 수거 관리 · 정산 · 참고 자료 · 안내
 // 기능은 팀원 app/app.js(사업자 역할) 그대로, 화면은 그물마중 디자인(위쪽 띠 폭풍 남색)
 import { useEffect, useState } from "react";
-import { useStore, start, won, man, amt, sum, byDate, totals, nameOf, bizTodos, NAMES } from "../shared/store";
-import { TabBar, TopBar, Toasts, Card, FlowCard, Bars, TodoRow, Table, type Tab, useRoute } from "../shared/ui";
+import { useStore, start, won, man, amt, sum, totals, nameOf, bizTodos, NAMES } from "../shared/store";
+import { Icon, TabBar, TopBar, Toasts, TodoRow, Table, Prongs, Steps, type Tab, useRoute, StatusRow, HeroCard, Metrics, SectionHead, QuickTile, photoOf } from "../shared/ui";
 import { ListScreen, Detail, RulesScreen, GuideSheet } from "../shared/screens";
 
 export default function App() {
@@ -10,13 +10,15 @@ export default function App() {
   const { items, acks } = useStore();
   const [guide, setGuide] = useState(false);
   useEffect(start, []);
-  const urgent = bizTodos(items, acks).filter((t) => t.tone).length;
+  const todo = bizTodos(items, acks);
+  const urgent = todo.filter((t) => t.tone);
+  const firstUrgent = urgent[0]?.r;
   const TABS: Tab[] = [
-    { key: "ops", label: "현황", icon: "home", count: urgent },
+    { key: "ops", label: "현황", icon: "home" },
     { key: "list", label: "수거 관리", icon: "list" },
+    { key: "urgent", label: "가장 급한 일", icon: "bolt", center: true, href: firstUrgent ? `#/s/${encodeURIComponent(firstUrgent.id)}` : "#/ops" },
     { key: "ledger", label: "정산", icon: "won" },
     { key: "ref", label: "참고 자료", icon: "map" },
-    { key: "guide", label: "안내", icon: "info", sheet: true },
   ];
   const screen =
     view === "list" ? (
@@ -30,7 +32,7 @@ export default function App() {
     ) : view === "rules" ? (
       <RulesScreen />
     ) : (
-      <Ops />
+      <Ops onMenu={() => setGuide(true)} />
     );
   return (
     <div className="app app-biz">
@@ -42,27 +44,56 @@ export default function App() {
   );
 }
 
-// ── 현황: 가장 급한 수거 · 수거 현황 · 할 일 ────────────────────────
-function Ops() {
+// ── 현황(레퍼런스 형태): 상태 알약 · 가장 급한 수거 · 지표 · 빠른 메뉴 · 할 일 ─────────
+function Ops({ onMenu }: { onMenu: () => void }) {
   const { items, acks } = useStore();
   const list = bizTodos(items, acks);
-  const first = list.find((t) => t.tone);
-  const byDay = [...items].sort(byDate);
+  const urgent = list.filter((t) => t.tone);
+  const first = urgent[0];
   const n = (st: keyof typeof NAMES) => items.filter((r) => r.status === st).length;
+  const pick = (what: string) => {
+    const t = list.find((x) => x.what === what);
+    return t ? `#/s/${encodeURIComponent(t.r.id)}` : "#/list";
+  };
   return (
-    <>
-      <TopBar title="그물마중 사업자" logo />
-      <main className="page">
-        <FlowCard title="가장 급한 수거" r={first?.r} now={first?.what ?? ""} />
-        <Card title="수거 현황" more="#/list">
-          <p className="t-caption">
-            협의 중 {n("registered")} · 출발 준비 {n("confirmed")} · 완료 {n("settled")}
-          </p>
-          <Bars list={byDay} pick={first?.r} />
-        </Card>
-        <Card title={`할 일 ${list.length}`}>{list.length ? list.map((t, k) => <TodoRow key={k} t={t} />) : <p className="t-body muted">할 일 없음</p>}</Card>
-      </main>
-    </>
+    <main className="page page-home">
+      <StatusRow
+        title="그물마중 사업자"
+        sub="기기 저장"
+        chip={
+          <>
+            <Icon name="bolt" size={18} /> 급한 일 {urgent.length}
+          </>
+        }
+        onMenu={onMenu}
+      />
+      {first ? (
+        <HeroCard photo={photoOf(first.r)} title={`${nameOf(first.r)} · ${amt(first.r.weight)}톤`} sub={`지금 ${first.what} · ${first.sub}`} cta={{ label: "처리하기", href: `#/s/${encodeURIComponent(first.r.id)}` }}>
+          <div className="hero-steps">
+            <Prongs r={first.r} />
+            <Steps r={first.r} />
+          </div>
+        </HeroCard>
+      ) : (
+        <HeroCard photo="/photos/gm/port.jpg" title="급한 일 없음" sub="새 수거가 들어오면 여기에 보여요" />
+      )}
+      <Metrics
+        items={[
+          ["list", "협의 중", `${n("registered")}건`],
+          ["anchor", "출발 준비", `${n("confirmed")}건`],
+          ["check", "완료", `${n("settled")}건`],
+        ]}
+      />
+      <SectionHead title="빠른 메뉴" more={{ href: "#/list", label: "수거 관리" }} />
+      <div className="quick-grid">
+        <QuickTile dark photo="/photos/gm/gillnet.jpg" icon="doc" title="업체 조건 고르기" sub={`${n("registered")}건 기다려요`} href={pick("업체 조건 고르기")} />
+        <QuickTile icon="scale" title="정산 입력" sub="잰 무게·가져간 양" href={pick("정산 입력")} count={list.filter((t) => t.what === "정산 입력").length} />
+        <QuickTile icon="won" title="정산표" sub="아낀 돈·팀 이익" href="#/ledger" />
+        <QuickTile icon="map" title="참고 자료" sub="받는 업체·처리 가격" href="#/ref" />
+      </div>
+      <SectionHead title={`할 일 ${list.length}`} />
+      <section className="card">{list.length ? list.map((t, k) => <TodoRow key={k} t={t} />) : <p className="t-body muted">할 일 없음</p>}</section>
+    </main>
   );
 }
 
