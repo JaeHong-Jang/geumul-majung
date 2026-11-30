@@ -49,7 +49,7 @@ def view(row: GmShipment) -> dict:
     for lot in r.get("sales") or []:          # 제안별 돈 내역은 저장값 대신 지금 계산식으로 다시 낸다
         for o in lot.get("offers") or []:
             o["money"] = circulation.lot_money(r, lot, o["price"])
-    r["noticeBy"] = rules.notice_by(r["departure"]) if r["weight"] > 1 else None
+    r["noticeBy"] = rules.notice_by(r["departure"], r["weight"])
     r["version"], r["updatedAt"] = row.version, iso(row.updated_at)
     return r
 

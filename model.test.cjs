@@ -112,6 +112,7 @@ test("오프라인 브라우저용 전역 API와 독립된 시연 데이터, 중
   assert.equal(model.allocateId(lots), "SS-2611-007");
   assert.equal(model.allocateId(lots, "2026-12-01"), "SS-2612-001");
   assert.equal(model.noticeBy("2026-11-27T08:30"), "2026-11-26T08:30");
+  assert.equal(model.noticeBy("2026-11-27T08:30", 0.8), "2026-11-27T04:30");
   assert.throws(
     () => model.verify({ ...lots[0], checks: ["임의"] }),
     /사전 점검/,

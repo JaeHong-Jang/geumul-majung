@@ -6,42 +6,34 @@
       name="viewport"
       content="width=device-width, initial-scale=1, viewport-fit=cover"
     />
-    <meta name="theme-color" content="#e9f4f8" />
-    <title>그물마중 · 앱</title>
-    <link rel="stylesheet" href="app.css" />
-    <script defer src="../model.js"></script>
-    <script defer src="../gm-api.js"></script>
-    <script defer src="app.js"></script>
+    <meta name="theme-color" content="#f2f4f6" />
+    <title>그물마중</title>
+    <link rel="stylesheet" href="app.css?v=1796047785" />
+    <script defer src="../model.js?v=1796047785"></script>
+    <script defer src="../gm-api.js?v=1796047785"></script>
+    <script defer src="app.js?v=1796047785"></script>
   </head>
   <body>
     <div class="phone">
       <main id="screen" tabindex="-1"></main>
       <nav class="tabbar" aria-label="주 메뉴">
-        <a href="#/home" data-tab="home"><i>▦</i>운영 현황</a>
-        <a href="#/list" data-tab="list"><i>▣</i>반출 목록</a>
-        <a href="#/settle" data-tab="settle"><i>▤</i>정산 내역</a>
+        <a href="#/home" data-tab="home"><i>▦</i>홈</a>
+        <a href="#/list" data-tab="list"><i>▣</i>내 반출</a>
+        <a href="#/settle" data-tab="settle"><i>✓</i>인수 결과</a>
+        <a href="#/new" data-tab="new"><i>＋</i>반출 신청</a>
       </nav>
     </div>
     <dialog id="guide">
-      <h2>그물마중 시연 안내</h2>
-      <p>
-        섬 집하장에서 떼어 놓은 묶음이 팔릴 수 있는지 먼저 가리고, 팔 수 있는
-        묶음은 재활용업체 매입 제안을 받아 팖. 나머지는 출항 전 계약 처리업체와
-        인수 조건을 맞추고, 두 흐름 모두 육지 계량값으로 정산하는 절차임.
-      </p>
-      <ol>
-        <li>반출 상세의 자원 순환 판매에서 묶음 판매 판정, 등록, 매입 제안 수락</li>
-        <li>팔 수 없는 물량은 동일 업체의 처리 조건 2안 비교 후 1안 확정</li>
-        <li>육지 계량증명서로 인수량 입력 후 정산, 필요한 서류 초안 확인</li>
-      </ol>
-      <p class="muted">
-        모든 일정·금액은 가상값임. 기록은 현재 브라우저에 저장됨. 시연 기준일
-        2026. 11. 27.<br />
-        대천항 사진 · Yu Nam-hae, 2013 · 공공누리 제1유형
-      </p>
+      <h2>사용 안내</h2>
+      <ul>
+        <li>오른쪽 위 버튼으로 어민 / 사업자 화면 전환</li>
+        <li>어민 · 수거 신청, 진행 확인, 결과 확인 서명</li>
+        <li>사업자 · 업체 조건 고르기, 정산 입력, 참고 자료</li>
+      </ul>
+      <p class="muted">모든 날짜·금액은 예시 값 · 기준일 2026. 11. 27.</p>
       <form method="dialog" class="row-btns">
         <button type="button" class="btn ghost" data-act="reset">
-          시연 데이터 초기화
+          예시 자료로 초기화
         </button>
         <button class="btn">닫기</button>
       </form>

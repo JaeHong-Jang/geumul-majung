@@ -22,9 +22,9 @@
     return p === "더미" ? "더미" : record.bags + UNIT[p];
   }
 
-  // 1톤 초과 반입은 출항 24시간 전 업체 신청 (Fisheries Iceland 규칙 차용)
-  function noticeBy(departure) {
-    return new Date(Date.parse(departure + ":00Z") - 864e5)
+  // 업체 신청 기한: 1톤 초과는 출항 24시간 전, 1톤 이하는 4시간 전 (Fisheries Iceland 규칙 차용)
+  function noticeBy(departure, weight = Infinity) {
+    return new Date(Date.parse(departure + ":00Z") - (weight > 1 ? 864e5 : 144e5))
       .toISOString()
       .slice(0, 16);
   }

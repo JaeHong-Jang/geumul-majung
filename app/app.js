@@ -7,11 +7,10 @@
   const esc = (v) =>
     String(v ?? "").replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
   const NAMES = {
-    registered: "인수 협의",
-    confirmed: "인수 확정",
-    settled: "정산 완료",
+    registered: "협의 중",
+    confirmed: "출발 준비",
+    settled: "완료",
   };
-  const ICON = { registered: "📋", confirmed: "⛴", settled: "✔" };
 
   // ── 저장소 ──
   let items,
@@ -52,7 +51,7 @@
         render();
       })
       .catch(async (e) => {
-        toast("서버 저장 실패, " + e.message);
+        toast("저장 실패 · " + e.message);
         try {
           items = await window.GmServer.list();
         } catch {}
@@ -98,235 +97,259 @@
     toast.h = setTimeout(() => t.classList.remove("on"), 2200);
   }
 
+  // ── 쉬운 말 ──
+  // 화면에는 반출번호·전문용어 대신 '날짜 + 그물 종류'와 일상어를 씀. 데이터 값은 그대로 두고 표시만 바꿈
+  const LABEL = { "현 상태 인수": "그대로 보내기", "로프 분리 후 인수": "로프 떼고 보내기" };
+  const qName = (q) => LABEL[q.label] || q.label;
+  const CHECK = {
+    "부착 로프 분리": "로프 떼기",
+    "금속 고리·추 제거": "쇠고리·추 빼기",
+    "패각·진흙 등 이물 제거": "조개껍데기·진흙 털기",
+    "재질 표본 사진 확보": "그물 사진 찍기",
+  };
+  const ROUTE = { 예정: "예정대로", 결항: "배 못 뜸", 연기: "날짜 미룸", 완료: "도착" };
+  // 수거 1건 이름: 11.20 폐통발 그물
+  const nameOf = (r) => `${short(r.departure)} ${r.kind}`;
+  const mat = (m) => (m === "미확인" ? "재질 모름" : m);
+
   // ── 조각 ──
   const badge = (st) => `<span class="badge ${st}"><i></i>${NAMES[st]}</span>`;
-  const statusIcon = (st) => `<span class="sicon ${st}">${ICON[st]}</span>`;
-  const ring = (pct, cls, r = 42, w = 9) =>
-    `<circle cx="50" cy="50" r="${r}" class="track" stroke-width="${w}"/><circle cx="50" cy="50" r="${r}" class="arc ${cls}" stroke-width="${w}" pathLength="100" style="--off:${(100 - pct * 100).toFixed(1)}"/>`;
-  const top = (title, left = "", right = "") =>
-    `<header class="top"><div class="top-btns">${left || "<span></span>"}${right}</div><h1>${title}</h1></header>`;
-  const menuBtn = `<button class="round" data-act="guide" aria-label="시연 안내">⋯</button>`;
-  const newBtn = `<a class="round plus" href="#/new" aria-label="새 반출 등록">＋</a>`;
+  // 역할 전환 (오른쪽 위). 상세 화면에는 두지 않음
+  const roleSwitch = () =>
+    `<div class="role-sw" role="group" aria-label="역할">${[["fisher", "어민"], ["biz", "사업자"]].map(([k, l]) => `<button type="button" data-act="role" data-role="${k}" class="${role === k ? "on" : ""}" aria-pressed="${role === k}">${l}</button>`).join("")}</div>`;
+  // 상단 한 줄: (뒤로) 제목 ··· 역할 전환 · 메뉴. 상세 화면은 뒤로 + 제목만
+  const top = (title, sub = false) =>
+    `<header class="top">${sub ? backBtn : ""}<h1>${title}</h1>${sub ? "" : roleSwitch()}</header>`;
+  const menuBtn = `<button class="round" data-act="guide" aria-label="안내">⋯</button>`;
   const backBtn = `<button class="round" data-act="back" aria-label="뒤로">‹</button>`;
-
-  function row(r) {
-    return `<a class="card rowcard" href="#/s/${esc(r.id)}">${statusIcon(r.status)}<div class="grow">
-      <div class="between"><b class="mono">${esc(r.id)}</b>${badge(r.status)}</div>
-      <div class="muted">${esc(r.kind)} · ${esc(r.material)} · ${esc(M.packLabel(r))}</div>
-      <div class="between small"><span class="muted">📅 ${when(r.departure)}</span><b class="blue">${tons(r.weight)}</b></div></div></a>`;
-  }
-  function settleRow(r, bare) {
-    const t = totals(r) || { ratio: 0, savings: 0, margin: 0 };
-    const pill = (txt, v) =>
-      `<span class="pill ${v < 0 ? "neg" : ""}">${txt}</span>`;
-    return `<a class="${bare ? "feed" : "card rowcard"}" href="#/s/${esc(r.id)}">
-      <span class="mini-ring"><svg viewBox="0 0 100 100">${ring(t.ratio / 100, "ocean", 40, 11)}</svg><b>${Math.round(t.ratio)}%</b></span>
-      <div class="grow"><div class="between"><b class="mono">${esc(r.id)}</b><span class="muted small">${short(r.departure)}</span></div>
-      <div class="muted small">${esc(r.kind)} · 인수 ${tons(r.actual.accepted)} / 계량 ${tons(r.actual.total)}</div>
-      <div class="pills">${pill("고객 " + man(t.savings), t.savings)}${pill("팀 " + man(t.margin), t.margin)}</div></div></a>`;
-  }
-
-  // ── 그래프 ──
-  // 색: 단계 배지와 같은 색. 정산 완료는 인수(진한 회청)·잔재(옅은 회청)로 나눔
-  const TONE = {
-    registered: "var(--sand)",
-    confirmed: "var(--sea)",
-    settled: "var(--c-settled)",
-    residual: "var(--c-residual)",
+  // 역할: 어민·집하장(수거 신청·결과 확인) / 사업자(조건 확정·정산·참고 자료)
+  const ROLE = "geumulmajung:role";
+  let role = (() => {
+    try {
+      return localStorage.getItem(ROLE) === "biz" ? "biz" : "fisher";
+    } catch {
+      return "fisher";
+    }
+  })();
+  const biz = () => role === "biz";
+  // 하단 탭 (마지막은 안내 창)
+  const TABS = {
+    fisher: [["home", "home", "홈"], ["list", "list", "수거 목록"], ["new", "plus", "수거 신청"], ["settle", "check", "결과 확인"], ["guide", "info", "안내"]],
+    biz: [["ops", "home", "현황"], ["list", "list", "수거 관리"], ["ledger", "won", "정산"], ["ref", "map", "참고 자료"], ["guide", "info", "안내"]],
   };
-  // 손익분기 인수율(%) · 사업계획서 기준: 5톤 반출 1건, '로프 분리 후 인수' 조건(M.defaults 2안),
-  // 시연 기본 단가(M.seed). M.calculate는 인수량에 선형이므로 인수 0톤·전량 인수 두 점으로
-  // 고객 절감과 팀 공헌이익이 0이 되는 인수량을 각각 구해 큰 쪽을 씀 (2.75톤 / 5톤 = 55%)
+
+
+  // 결과 확인 서명 (Fisheries Iceland: 실제 인수 내역에 양측 서명)
+  // ponytail: 기기 저장소에만 남음, 현장용은 서버 이력(누가·언제)으로 옮김
+  const ACK = "geumulmajung:ack";
+  const acks = () => {
+    try {
+      return JSON.parse(localStorage.getItem(ACK) || "{}");
+    } catch {
+      return {};
+    }
+  };
+  // 배 출발까지 남은 날 (시연 기준일 기준)
+  const dday = (d) => {
+    const n = Math.round((Date.parse(day(d)) - Date.parse(M.DEMO_DATE)) / 864e5);
+    return n === 0 ? "오늘" : n > 0 ? n + "일 뒤" : -n + "일 지남";
+  };
+  const sum = (list, f) => list.reduce((s, r) => s + f(r), 0);
+  const amt = (v) => nf(3).format(v);
+  const byDate = (a, b) => a.departure.localeCompare(b.departure);
+
+  // 어민 할 일: 1건당 가장 급한 일 1줄 (배 못 뜸 > 확인 안 끝남 > 업체 알림 > 출발·무게 대기 > 결과 서명)
+  function todos() {
+    const signed = acks();
+    const out = [];
+    for (const r of [...items].sort(byDate)) {
+      const rt = r.route?.status;
+      const done = r.checks?.length || 0;
+      if (r.status === "settled") {
+        if (!signed[r.id]) out.push([r, "t-neg", "결과 확인 서명", `가져간 양 ${tons(r.actual.accepted)}`]);
+      } else if (["결항", "연기"].includes(rt)) out.push([r, "t-neg", ROUTE[rt], r.route.reason || "사유 입력 필요"]);
+      else if (!sailed(r) && done < M.CHECKS.length) out.push([r, "t-warn", `보내기 전 확인 ${done}/${M.CHECKS.length}`, "빠진 항목은 추가 비용 발생"]);
+      else if (r.status === "registered") out.push([r, "t-warn", "업체 조건 기다리는 중", `업체 알림 마감 ${when(M.noticeBy(r.departure, r.weight))}`]);
+      else if (!sailed(r)) out.push([r, "", "배 출발 대기", when(r.departure)]);
+      else out.push([r, "", "도착 후 무게 재는 중", "정산은 사업자가 입력"]);
+      for (const l of r.sales || [])
+        if (l.status === "offering" && l.offers.length) out.push([r, "t-warn", "구매 제안 왔음", `${l.kind} ${l.weight}톤 · 제안 ${l.offers.length}건`]);
+    }
+    return out;
+  }
+  const todoRow = ([r, tone, what, sub]) =>
+    `<a class="wl ${tone}" href="#/s/${esc(r.id)}"><span class="wl-d">${r.status === "settled" ? "서명" : dday(r.departure)}</span><span class="grow"><b>${what}</b><small><em>${esc(nameOf(r))}</em> · ${sub}</small></span><i>›</i></a>`;
+
+  // 표 한 줄 (수거 목록)
+  const row = (r) =>
+    `<a class="trow" href="#/s/${esc(r.id)}"><span><b>${esc(r.kind)}</b><small>${esc(mat(r.material))}</small></span><span class="n">${amt(r.weight)}</span><span class="n">${short(r.departure)}</span><span>${badge(r.status)}</span></a>`;
+  const thead = (cols) =>
+    `<div class="thead">${cols.map((c) => `<span${c.endsWith("·n") ? ' class="n"' : ""}>${c.replace("·n", "")}</span>`).join("")}</div>`;
+  const cell = (label, value, sub, cls = "") =>
+    `<div class="kcell ${cls}"><small>${label}</small><b>${value}</b>${sub ? `<span>${sub}</span>` : ""}</div>`;
+  const section = (title, body, chip = "") =>
+    `<section class="card"><div class="sec-title"><h2>${title}</h2>${chip}</div>${body}</section>`;
+
+  // 하단 탭 아이콘 (선 아이콘)
+  const ICONS = {
+    home: '<path d="m3 11 9-7 9 7v9H5zM10 20v-6h4v6"/>',
+    list: '<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>',
+    plus: '<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>',
+    check: '<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',
+    won: '<path d="m4 6 3 12 5-9 5 9 3-12M3 11h18"/>',
+    map: '<path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3z"/><path d="M9 3v15M15 6v15"/>',
+    info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
+  };
+  const ic = (k) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICONS[k]}</svg>`;
+  // 수거 1건의 단계 (택배 조회처럼). 지금 단계 번호: 0 신청 … 5 서명, 6이면 끝
+  const STEPS = ["신청", "조건 확정", "배 출발", "무게 재기", "정산", "서명"];
+  const stepOf = (r) =>
+    r.status === "registered" ? 1 : r.status === "confirmed" ? (sailed(r) ? 3 : 2) : acks()[r.id] ? 6 : 5;
+  const steps = (r) => {
+    const now = stepOf(r);
+    return `<ol class="steps">${STEPS.map((l, i) => `<li class="${i < now ? "done" : i === now ? "now" : ""}"><i></i><span>${l}</span></li>`).join("")}</ol>`;
+  };
+  // 진행 카드: 어떤 수거인지 · 단계 줄 · 지금 할 일 한 줄
+  const flow = (r, what) =>
+    r
+      ? `<a class="flow" href="#/s/${esc(r.id)}"><div class="flow-head"><b>${esc(nameOf(r))} · ${amt(r.weight)}톤</b><small>자세히 ›</small></div>${steps(r)}<p class="flow-now">지금 <b>${what}</b></p></a>`
+      : `<p class="flow-now">진행 중 수거 없음</p>`;
+  const head2 = (title, href, more = "전체") =>
+    `<div class="sec-title"><h2>${title}</h2>${href ? `<a class="more" href="${href}">${more} ›</a>` : ""}</div>`;
+  // 수거별 무게 막대: 모두 회색, 다음 출발 1건만 파랑
+  function bars(list, pick) {
+    const max = Math.max(1, ...list.map((r) => r.weight));
+    return `<div class="bars2">${list
+      .map((r) => `<a href="#/s/${esc(r.id)}" class="${r === pick ? "on" : ""}" title="${esc(nameOf(r))} ${amt(r.weight)}톤"><em>${amt(r.weight)}</em><i style="height:${((r.weight / max) * 100).toFixed(0)}%"></i><small>${short(r.departure)}</small></a>`)
+      .join("")}</div>`;
+  }
+
+  // ── 홈 (어민) ──
+  function home() {
+    const active = items.filter((r) => r.status !== "settled");
+    const byDay = [...items].sort(byDate);
+    const next = byDay.find((r) => r.status !== "settled" && day(r.departure) >= M.DEMO_DATE);
+    const list = todos();
+    return (
+      top("그물마중") +
+      `<div class="stack">` +
+      (warn ? `<p class="warn">저장 기록 일부 읽기 실패 · 예시 자료로 표시</p>` : "") +
+      `<section class="card">${head2("진행 중인 수거", "#/list")}${flow(next, next ? list.find(([x]) => x === next)?.[2] || "" : "")}</section>` +
+      `<section class="card">${head2("수거 현황", "#/list")}<p class="sub">진행 중 ${active.length}건 · ${amt(sum(active, (r) => r.weight))}톤${next ? ` · 다음 출발 ${short(next.departure)}` : ""}</p>${bars(byDay, next)}</section>` +
+      `<section class="card">${head2(`할 일 ${list.length}`)}${list.length ? list.map(todoRow).join("") : `<p class="muted">할 일 없음</p>`}</section>` +
+      `<a class="card row-link" href="#/rules"><b>보내기 전 지킬 것</b><small>6가지</small><i>›</i></a>` +
+      `</div>`
+    );
+  }
+
+  // 보내기 전 지킬 것 (해외·국내 운영 규칙 · docs/솔버톤-2027/리서치/폐어망 반출·인수 관련 서비스 비교.md)
+  const RULES = [
+    ["업체 알림", "1톤 넘으면 출발 하루 전, 1톤 이하면 4시간 전", "아이슬란드 어업단체"],
+    ["더러운 그물", "업체가 안 받거나 추가 비용 청구 · 받은 양은 서로 서명", "아이슬란드 어업단체"],
+    ["종류별 나누기", "그물·로프 따로 담기 · 매듭·쇠붙이·부표 빼기", "영국 Odyssey"],
+    ["사진 먼저", "처음 보내는 그물은 사진으로 받을 업체 먼저 확인", "미국 Net Your Problem"],
+    ["보증금 표시 그물", "지정 반환 장소에 내면 보증금 돌려받음", "한국수산자원공단"],
+    ["무게 재기", "도착 후 공인 저울 무게로 확정", "보령시 정화사업"],
+  ];
+  const rules = () =>
+    top("보내기 전 지킬 것", true) +
+    `<div class="stack"><section class="card rules"><dl>${RULES.map(([k, v, src]) => `<div><dt>${k}</dt><dd>${v}<small>${src}</small></dd></div>`).join("")}</dl></section></div>`;
+
+  // ── 사업자: 현황 ──
+  // 손해 기준선(%): 5톤 1건, '로프 떼고 보내기' 조건, 예시 단가에서
+  // 아낀 돈과 팀 이익이 0이 되는 가져간 양 중 큰 쪽 (calculate가 가져간 양에 선형)
   const breakEven = (() => {
     const t = 5,
       r = M.seed()[0],
       q = M.defaults(t, M.DEMO_DATE)[1];
-    const zero = (key) => {
-      const a = M.calculate(r, q, t, 0)[key],
-        b = M.calculate(r, q, t, t)[key];
+    const zero = (k) => {
+      const a = M.calculate(r, q, t, 0)[k],
+        b = M.calculate(r, q, t, t)[k];
       return (-a / (b - a)) * t;
     };
     return (Math.max(zero("savings"), zero("margin")) / t) * 100;
   })();
-  const amt = (v) => nf(3).format(v);
-  // 한 줄 구성 막대 + 이름·값 범례
-  const parts = (list, unit) => {
-    const shown = list.filter(([, v]) => v > 0);
-    return `<div class="split" role="img" aria-label="${list.map(([n, v]) => n + " " + amt(v) + unit).join(", ")}">${
-      shown.length
-        ? shown.map(([, v, c]) => `<i style="flex:${v};--tone:${c}"></i>`).join("")
-        : `<i style="flex:1;--tone:var(--line)"></i>`
-    }</div><ul class="kpi-key">${list.map(([n, v, c]) => `<li><i style="--tone:${c}"></i>${n}<b>${amt(v)}${unit}</b></li>`).join("")}</ul>`;
-  };
-
-  // ── 운영 현황 ──
-  function home() {
-    const settled = items.filter((r) => r.status === "settled");
-    const active = items.filter((r) => r.status !== "settled");
-    const total = settled.reduce((s, r) => s + r.actual.total, 0);
-    const accepted = settled.reduce((s, r) => s + r.actual.accepted, 0);
-    const ratio = total ? accepted / total : 0;
-    const savings = settled.reduce((s, r) => s + (totals(r)?.savings || 0), 0);
-    const byDate = [...items].sort((a, b) =>
-      a.departure.localeCompare(b.departure),
-    );
-    const upcoming = byDate.filter((r) => r.status !== "settled");
-    const next = upcoming.find((r) => day(r.departure) >= M.DEMO_DATE);
-    const atSea = items.filter(
-      (r) => r.status === "confirmed" && day(r.departure) === M.DEMO_DATE,
-    ).length;
-    const count = (st) => items.filter((r) => r.status === st).length;
-    const weightOf = (st) =>
-      active.filter((r) => r.status === st).reduce((s, r) => s + r.weight, 0);
-
-    let hero = "";
-    if (next) {
-      const q = next.quotes[next.choice ?? 1];
-      const t = M.calculate(next, q, next.weight, q.expected);
-      hero = `<a class="hero" href="#/s/${esc(next.id)}">
-        <div class="between"><span class="glass">📍 충남 보령 · 삽시도</span><span class="tag">${day(next.departure) === M.DEMO_DATE ? "오늘 출항" : "출항 예정"}</span></div>
-        <div class="hero-bottom"><div class="hero-sub">다음 반출 · ${esc(next.id)}</div>
-        <div class="between end"><div class="big"><span data-count="${next.weight}" data-d="${Number.isInteger(next.weight) ? 0 : 1}">${next.weight}</span><small>톤</small></div>
-        <div class="right"><small>예상 고객 절감</small><b>${man(t.savings)}</b></div></div>
-        <div class="between"><span class="small">🕗 ${when(next.departure)}</span><span class="hero-cta">${next.status === "registered" ? "인수 조건 비교" : "검수·정산 입력"} →</span></div></div></a>`;
+  function bizTodos() {
+    const signed = acks(),
+      out = [];
+    for (const r of [...items].sort(byDate)) {
+      if (r.status === "registered") {
+        const due = M.noticeBy(r.departure, r.weight);
+        out.push([r, day(due) < M.DEMO_DATE ? "t-neg" : "t-warn", "업체 조건 고르기", `업체 알림 마감 ${when(due)}`]);
+      } else if (r.status === "confirmed" && sailed(r)) out.push([r, "t-warn", "정산 입력", "잰 무게·가져간 양 입력"]);
+      else if (r.status === "confirmed") out.push([r, "", "배 출발 대기", when(r.departure)]);
+      else if (!signed[r.id]) out.push([r, "", "어민 서명 기다리는 중", `가져간 양 ${tons(r.actual.accepted)}`]);
+      for (const l of r.sales || [])
+        if (l.status === "offering") out.push([r, "", "구매 제안 받는 중", `${l.kind} ${l.weight}톤 · 제안 ${l.offers.length}건`]);
     }
-    // 정산 건은 실계량(인수+잔재), 나머지는 예상 중량
-    const amountOf = (r) =>
-      r.status === "settled" ? r.actual.total : r.weight;
-    const step = Math.ceil(Math.max(6, ...items.map(amountOf)) / 3);
-    const scale = step * 3;
-    const gap = ratio * 100 - breakEven;
-    // 누적 인수율 링의 손익분기 눈금 (12시 방향에서 시계 방향)
-    const tick = (from, to) => {
-      const a = (breakEven / 100) * 2 * Math.PI,
-        x = (r) => (50 + r * Math.sin(a)).toFixed(1),
-        y = (r) => (50 - r * Math.cos(a)).toFixed(1);
-      return `M${x(from)} ${y(from)}L${x(to)} ${y(to)}`;
-    };
-    const pnl = settled.map((r) => ({ r, t: totals(r) })).filter((p) => p.t);
-    const wons = pnl.flatMap(({ t }) => [t.savings, t.margin]);
-    const lo = Math.min(0, ...wons),
-      span = Math.max(0, ...wons) - lo || 1;
-    const pnlBar = (name, v) =>
-      `<div class="pnl-row"><span>${name}</span><span class="pnl-track" style="--z:${((-lo / span) * 100).toFixed(1)}%"><i class="${v < 0 ? "neg" : ""}" style="left:${(((Math.min(v, 0) - lo) / span) * 100).toFixed(1)}%;width:${((Math.abs(v) / span) * 100).toFixed(1)}%"></i></span><b>${man(v)}</b></div>`;
-    const kpi = (icon, title, value, d, unit, viz) =>
-      `<div class="card kpi"><div class="tile-head"><span>${icon}</span>${title}</div><div class="num"><span data-count="${value}" data-d="${d}">${value.toFixed(d)}</span><small>${unit}</small></div>${viz}</div>`;
-
+    return out;
+  }
+  function ops() {
+    const list = bizTodos();
+    const first = list.find(([, tone]) => tone);
+    const byDay = [...items].sort(byDate);
+    const n = (st) => items.filter((r) => r.status === st).length;
     return (
-      top("반출 운영 현황", menuBtn, newBtn) +
+      top("그물마중") +
       `<div class="stack">` +
-      (warn
-        ? `<p class="warn">⚠ 저장 기록 일부 판독 불가 · 시연 데이터로 표시함</p>`
-        : "") +
-      hero +
-      `<section class="card"><div class="sec-title"><div><h2>반출 경로</h2><p>개념도 · 단계별 반출 건수</p></div></div>
-        <div class="route"><svg viewBox="0 0 300 60" preserveAspectRatio="none"><path class="lane" d="M30 26Q150 50 270 26"/></svg><span class="boat">⛴</span>
-        <div class="node"><i class="sand">⌂</i><b>삽시도 집하장</b><small class="t-sand">${items.length - atSea - settled.length}건</small></div>
-        <div class="node"><i class="sea">≋</i><b>해상 운반</b><small class="t-sea">${atSea}건</small></div>
-        <div class="node"><i class="ocean">♻</i><b>재활용업체</b><small class="t-ocean">${settled.length}건</small></div></div></section>` +
-      circHome() +
-      `<div class="grid2">` +
-      kpi(
-        "▣",
-        "전체 반출",
-        items.length,
-        0,
-        "건",
-        parts(
-          ["registered", "confirmed", "settled"].map((st) => [
-            NAMES[st],
-            count(st),
-            TONE[st],
-          ]),
-          "건",
-        ),
-      ) +
-      kpi(
-        "⚖",
-        "반출 예정 중량",
-        active.reduce((s, r) => s + r.weight, 0),
-        1,
-        "톤",
-        `<span class="chip">대기 ${active.length}건</span>` +
-          parts(
-            ["registered", "confirmed"].map((st) => [
-              NAMES[st],
-              weightOf(st),
-              TONE[st],
-            ]),
-            "톤",
-          ),
-      ) +
-      kpi(
-        "⤓",
-        "누적 인수 중량",
-        accepted,
-        1,
-        "톤",
-        `<span class="chip">정산 ${settled.length}건 계량 ${amt(total)}톤</span>` +
-          parts(
-            [
-              ["인수", accepted, TONE.settled],
-              ["잔재", total - accepted, TONE.residual],
-            ],
-            "톤",
-          ),
-      ) +
-      `<div class="card kpi"><div class="tile-head"><span>%</span>누적 인수율</div><div class="gauge"><svg viewBox="0 0 100 100" role="img" aria-label="누적 인수율 ${(ratio * 100).toFixed(1)}%, 손익분기 ${breakEven.toFixed(0)}%">${ring(ratio, "ocean", 40, 10)}<path d="${tick(32, 48)}" stroke="#fff" stroke-width="5"/><path d="${tick(33, 47)}" stroke="var(--ink)" stroke-width="2.2" stroke-linecap="round"/></svg><b>${total ? (ratio * 100).toFixed(1) + "<small>%</small>" : "—"}</b></div><p class="kpi-note"><span><i></i>손익분기 ${breakEven.toFixed(0)}%</span>${total ? `<span><b>${gap < 0 ? "−" : "+"}${Math.abs(gap).toFixed(1)}%p</b> ${gap < 0 ? "미달" : "상회"}</span>` : ""}</p></div>` +
-      `</div>` +
-      `<section class="card"><div class="sec-title"><div><h2>정산 건별 손익</h2><p>정산 완료 반출 기준</p></div><span class="chip">정산 ${settled.length}건</span></div><div class="pnl">${
-        pnl.length
-          ? pnl
-              .map(
-                ({ r, t }) =>
-                  `<a class="pnl-lot" href="#/s/${esc(r.id)}"><span class="pnl-head"><b class="mono">${esc(r.id)}</b><small>${esc(r.kind)} · ${short(r.departure)} · 인수율 ${Math.round(t.ratio)}%</small></span>${pnlBar("고객 절감", t.savings)}${pnlBar("팀 공헌이익", t.margin)}</a>`,
-              )
-              .join("")
-          : `<p class="muted">정산 완료 반출 없음</p>`
-      }</div></section>` +
-      `<section class="card"><div class="sec-title"><div><h2>반출별 중량</h2><p>출항일 순 · 정산 완료 건은 실계량</p></div></div>
-        <ul class="chart-key">${[
-          [NAMES.registered, TONE.registered],
-          [NAMES.confirmed, TONE.confirmed],
-          ["정산 완료 · 인수", TONE.settled],
-          ["정산 완료 · 잔재", TONE.residual],
-        ]
-          .map(([n, c]) => `<li><i style="--tone:${c}"></i>${n}</li>`)
-          .join("")}</ul>
-        <div class="bars"><div class="grid" aria-hidden="true">${[0, 1, 2, 3].map((k) => `<span style="--y:${((k / 3) * 100).toFixed(1)}%"><b>${amt(k * step)}${k === 3 ? "톤" : ""}</b></span>`).join("")}</div>${byDate
-          .map((r, i) => {
-            const w = amountOf(r),
-              segs =
-                r.status === "settled"
-                  ? [
-                      [r.actual.accepted, TONE.settled],
-                      [w - r.actual.accepted, TONE.residual],
-                    ]
-                  : [[w, TONE[r.status]]],
-              label = `${esc(r.id)} · ${NAMES[r.status]} · ${r.status === "settled" ? `계량 ${tons(w)} (인수 ${tons(r.actual.accepted)} · 잔재 ${tons(w - r.actual.accepted)})` : `예상 ${tons(w)}`}`,
-              today = day(r.departure) === M.DEMO_DATE;
-            return `<a href="#/s/${esc(r.id)}" class="bar ${today ? "today" : ""}" style="--h:${((w / scale) * 100).toFixed(1)}%;--i:${i}" aria-label="${label}" title="${label}"><span class="col">${segs
-              .filter(([v]) => v > 0)
-              .map(([v, c]) => `<i style="flex:${v};--tone:${c}"></i>`)
-              .join("")}</span><em>${tons(w)}</em><small>${today ? "오늘" : short(r.departure)}</small></a>`;
-          })
-          .join("")}</div></section>` +
-      `<div class="sec-title pad"><h2>처리할 업무</h2></div><div class="grid2">` +
-      [
-        ["registered", "인수 조건 협의", "업체 조건 2안 비교", "sand", "📋"],
-        ["confirmed", "검수·정산 입력", "하선 후 실계량·증빙", "sea", "⚖"],
-      ]
-        .map(
-          ([st, t, s, c, ic]) =>
-            `<a class="card todo" href="#/list/${st}"><div class="between"><span class="todo-ic ${c}">${ic}</span><b class="num">${count(st)}</b></div><b>${t}</b><small class="muted">${s}</small><div class="segs">${Array.from({ length: Math.max(active.length, 1) }, (_, i) => `<i class="${i < count(st) ? c : ""}"></i>`).join("")}</div></a>`,
-        )
-        .join("") +
-      `</div>` +
-      `<section class="card"><div class="sec-title"><h2>최근 정산</h2><span class="chip">누적 고객 절감 ${man(savings)}</span></div>` +
-      (settled.length
-        ? settled.map((r) => settleRow(r, true)).join("")
-        : `<p class="muted">정산 완료 반출 없음</p>`) +
-      `</section></div>`
+      `<section class="card">${head2("가장 급한 수거", "#/list")}${flow(first?.[0], first?.[2])}</section>` +
+      `<section class="card">${head2("수거 현황", "#/list")}<p class="sub">협의 중 ${n("registered")} · 출발 준비 ${n("confirmed")} · 완료 ${n("settled")}</p>${bars(byDay, first?.[0])}</section>` +
+      `<section class="card">${head2(`할 일 ${list.length}`)}${list.length ? list.map(todoRow).join("") : `<p class="muted">할 일 없음</p>`}</section>` +
+      `</div>`
+    );
+  }
+
+  // ── 사업자: 정산 ──
+  function ledger() {
+    const rows = items.filter((r) => r.status === "settled");
+    const signed = acks();
+    const pnl = rows.map(totals);
+    const neg = (v) => (v < 0 ? "neg" : "");
+    return (
+      top("정산") +
+      `<div class="stack"><section class="card tbl l">${thead(["수거", "아낀 돈·n", "팀 이익·n", "서명"])}${
+        rows.length
+          ? rows
+              .map((r, i) => {
+                const t = pnl[i];
+                return `<a class="trow" href="#/s/${esc(r.id)}"><span><b>${esc(nameOf(r))}</b><small>${amt(r.actual.accepted)}/${amt(r.actual.total)}톤 가져감</small></span><span class="n ${neg(t?.savings)}">${t ? man(t.savings) : "—"}</span><span class="n ${neg(t?.margin)}">${t ? man(t.margin) : "—"}</span><span>${signed[r.id] ? `<span class="badge settled"><i></i>완료</span>` : `<span class="badge need"><i></i>대기</span>`}</span></a>`;
+              })
+              .join("") +
+            `<div class="trow sum"><span><b>합계</b><small>이용료 ${man(sum(pnl, (t) => t?.fee || 0))}</small></span><span class="n">${man(sum(pnl, (t) => t?.savings || 0))}</span><span class="n">${man(sum(pnl, (t) => t?.margin || 0))}</span><span></span></div>`
+          : `<p class="empty">정산 끝난 수거 없음</p>`
+      }</section><p class="foot">팀 이익 = 이용료 − 건당 팀 비용</p></div>`
+    );
+  }
+
+  // ── 사업자: 참고 자료 (조사 자료 data/*.json) ──
+  const REF = {
+    partners: ["받는 업체", "gear_recyclers", "폐그물을 받는다고 공개한 업체 · 받기로 약속한 곳 아님",
+      (x) => `<b>${esc(x.name)}</b><small>${esc(x.region || "지역 모름")} · ${esc(x.method || "")}</small><div class="tags">${(x.accepts || []).map((a) => `<span>${esc(a)}</span>`).join("")}</div>`],
+    sites: ["모으는 곳", "gear_sites", "섬·항구의 그물 모으는 곳과 운반 배",
+      (x) => `<b>${esc(x.name)}</b><small>${esc(x.region || "")} · 운반 배 ${esc(x.vessel || "모름")}</small>`],
+    costs: ["처리 가격", "gear_costs", "공고·계약서에 나온 가격 · 예시 처리비 30만 원/톤 비교용",
+      (x) => `<div class="between start"><b>${esc(x.item)}</b><b class="n nowrap">${x.price != null ? won(x.price) : x.priceMin != null ? won(x.priceMin) + "~" : "공개 안 됨"}</b></div><small>${esc(x.region || "")} · ${esc(x.date || "")} · ${esc(x.unit || "")}</small>`],
+  };
+  const refData = {};
+  function ref(key) {
+    key = REF[key] ? key : "partners";
+    const [, file, sub, rowOf] = REF[key],
+      list = refData[key];
+    if (!list)
+      fetch("../data/" + file + ".json")
+        .then((r) => (r.ok ? r.json() : Promise.reject()))
+        .catch(() => [])
+        .then((d) => {
+          refData[key] = d;
+          if (location.hash.startsWith("#/ref")) render();
+        });
+    return (
+      top("참고 자료") +
+      `<div class="stack"><div class="seg">${Object.entries(REF)
+        .map(([k, [l]]) => `<a href="#/ref/${k}" class="${k === key ? "on" : ""}">${l}</a>`)
+        .join("")}</div><section class="card refs"><p class="sec-sub">${sub}${list ? ` · ${list.length}곳` : ""}</p>${
+        !list ? `<p class="muted">불러오는 중</p>` : list.length ? list.map((x) => `<div class="ref-row">${rowOf(x)}</div>`).join("") : `<p class="muted">자료 열기 실패</p>`
+      }</section></div>`
     );
   }
 
@@ -337,83 +360,77 @@
       (r) =>
         (!filter || r.status === filter) &&
         (!term ||
-          [r.id, r.kind, r.material, r.facility].some((v) =>
+          [r.kind, r.material, r.facility, short(r.departure)].some((v) =>
             v.toLowerCase().includes(term.toLowerCase()),
           )),
     );
     return rows.length
       ? rows.map(row).join("")
-      : `<p class="empty">조건에 부합하는 반출 없음</p>`;
+      : `<p class="empty">찾는 수거 없음</p>`;
   }
   function list(filter) {
     return (
-      top("반출 목록", "", newBtn) +
-      `<div class="stack"><label class="search">🔍<input id="term" type="search" placeholder="반출번호, 품목, 업체 검색" value="${esc(term)}" autocomplete="off"></label>
-      <div class="seg">${[
-        ["", "전체"],
-        ["registered", "인수 협의"],
-        ["confirmed", "인수 확정"],
-        ["settled", "정산 완료"],
-      ]
-        .map(
-          ([v, l]) =>
-            `<a href="#/list${v ? "/" + v : ""}" class="${(filter || "") === v ? "on" : ""}">${l}</a>`,
-        )
-        .join(
-          "",
-        )}</div><div id="rows" class="stack tight" data-filter="${filter || ""}">${listRows(filter)}</div></div>`
+      top(biz() ? "수거 관리" : "수거 목록") +
+      `<div class="stack"><label class="search">🔍<input id="term" type="search" placeholder="그물 종류, 날짜(11.27) 검색" value="${esc(term)}" autocomplete="off"></label>
+      <div class="seg">${[["", "전체"], ...Object.entries(NAMES)]
+        .map(([v, l]) => `<a href="#/list${v ? "/" + v : ""}" class="${(filter || "") === v ? "on" : ""}">${l}</a>`)
+        .join("")}</div><section class="card tbl">${thead(["그물", "톤·n", "출발·n", "상태"])}<div id="rows" data-filter="${filter || ""}">${listRows(filter)}</div></section></div>`
     );
   }
+  // 결과 확인: 잰 무게·가져간 양·못 가져간 이유와 서명 여부
   function settlements() {
     const rows = items.filter((r) => r.status === "settled");
+    const signed = acks();
     return (
-      top("정산 내역") +
-      `<div class="stack tight">${rows.length ? rows.map((r) => settleRow(r)).join("") : `<p class="empty">정산 완료 반출 없음</p>`}</div>`
+      top("결과 확인") +
+      `<div class="stack"><section class="card tbl s">${thead(["수거", "가져간 양·n", "아낀 돈·n", "서명"])}${
+        rows.length
+          ? rows
+              .map((r) => {
+                const t = totals(r);
+                return `<a class="trow" href="#/s/${esc(r.id)}"><span><b>${esc(nameOf(r))}</b><small>${esc(r.actual.reason || "전부 가져감")}</small></span><span class="n">${amt(r.actual.accepted)}/${amt(r.actual.total)}<small>${t ? Math.round(t.ratio) + "%" : ""}</small></span><span class="n ${t?.savings < 0 ? "neg" : ""}">${t ? man(t.savings) : "—"}</span><span>${signed[r.id] ? `<span class="badge settled"><i></i>완료</span>` : `<span class="badge need"><i></i>필요</span>`}</span></a>`;
+              })
+              .join("")
+          : `<p class="empty">결과 나온 수거 없음</p>`
+      }</section><p class="foot">아낀 돈 = 예전 처리비 − 이번에 든 돈</p></div>`
     );
   }
 
   // ── 상세 ──
-  function track(r) {
-    const steps = [
-      ["등록", true],
-      ["조건 확정", r.status !== "registered"],
-      ["출항·하선", r.status !== "registered" && sailed(r)],
-      ["정산", r.status === "settled"],
-    ];
-    const done = steps.filter((s) => s[1]).length;
-    return `<div class="track" style="--p:${((done - 1) / 3) * 75}%">${steps
-      .map(
-        ([l, ok], i) =>
-          `<div class="${ok ? "ok" : ""}"><i>${ok ? "✓" : i + 1}</i><small>${l}</small></div>`,
-      )
-      .join("")}</div>`;
-  }
+  const track = steps;
+
   const kv = (rows) =>
     `<dl class="kv">${rows.map(([k, v, cls]) => `<div><dt>${k}</dt><dd class="${cls || ""}">${esc(v)}</dd></div>`).join("")}</dl>`;
   const group = (title, body, foot = "") =>
     `<section class="group"><h3>${title}</h3><div class="card flat">${body}</div>${foot ? `<p class="foot">${foot}</p>` : ""}</section>`;
-  const results = (t) =>
+  // 어민: 낸 돈·아낀 돈 / 사업자: 팀 이익까지
+  const results = (t, withMargin = biz()) =>
     kv([
-      ["재활용업체 인수율", nf(1).format(t.ratio) + "%"],
-      ["잔재량", tons(t.residual)],
-      ["기존 방식 비용", won(t.baseline)],
-      ["새 방식 총비용", won(t.cost)],
-      ["고객 순절감액", won(t.savings), t.savings < 0 ? "neg" : "pos"],
-      ["운영료 매출", won(t.fee)],
-      ["팀 공헌이익", won(t.margin), t.margin < 0 ? "neg" : "pos"],
+      ["가져간 비율", nf(1).format(t.ratio) + "%"],
+      ["못 가져간 양", tons(t.residual)],
+      ["예전 처리비", won(t.baseline)],
+      ["이번에 든 돈", won(t.cost)],
+      ["아낀 돈", won(t.savings), t.savings < 0 ? "neg" : "pos"],
+      ["그물마중 이용료 (포함)", won(t.fee)],
+      ...(withMargin ? [["팀 이익", won(t.margin), t.margin < 0 ? "neg" : "pos"]] : []),
     ]);
   function terms(r) {
     const q = r.quotes[r.choice];
     return group(
-      "확정 조건",
+      "정한 조건",
       kv([
-        ["선택한 조건", q.label],
-        ["인수 기준", q.condition],
-        ["인수분 처리비", won(q.rate) + "/톤"],
-        ["잔재물 처리비", won(q.residualRate) + "/톤"],
-        ["기존 방식 단가", won(r.baseRate) + "/톤"],
-        ["운영료", won(r.feeRate) + "/인수 톤"],
-        ["팀 직접비", won(r.directCost) + "/건"],
+        ["보내는 방법", qName(q)],
+        ["업체 조건", q.condition],
+        ["가져가는 양 처리비", won(q.rate) + "/톤"],
+        ["못 가져간 양 처리비", won(q.residualRate) + "/톤"],
+        ["추가 작업비", won(q.extra) + "/건"],
+        ["이용료", won(r.feeRate) + "/톤"],
+        ...(biz()
+          ? [
+              ["예전 처리비", won(r.baseRate) + "/톤"],
+              ["건당 팀 비용", won(r.directCost)],
+            ]
+          : []),
       ]),
     );
   }
@@ -427,46 +444,46 @@
     if (!online) return "";
     const mic = aiOn.stt && navigator.mediaDevices?.getUserMedia && window.MediaRecorder;
     return group(
-      "AI로 채우기",
+      "말로 채우기",
       `<label class="field"><span>말하거나 적은 내용</span><textarea id="ai-text" rows="2" maxlength="300" placeholder="예: 자망 나일론 5톤 마대 12개 다음 주 월요일 오전 8시 반 출항, 로프는 다 뗐음"></textarea></label>
       <div class="ai-row">${mic ? `<button type="button" class="btn ghost" data-act="ai-rec" id="ai-rec">🎤 녹음</button>` : ""}<button type="button" class="btn ghost" data-act="ai-text">글로 채우기</button></div>
       <div id="ai-out"></div>`,
-      "숫자는 말한 내용에서만 읽음, 못 읽은 칸은 직접 입력. 음성은 서버 안에서 글로 바꾸고 저장하지 않음",
+      "못 읽은 칸은 직접 입력 · 녹음은 저장 안 함",
     );
   }
   function aiCheck(r) {
     if (!online) return "";
     return group(
-      "AI 법·현장 점검",
-      `<div id="ai-check" data-id="${esc(r.id)}">${checkCache[r.id] ? checkView(checkCache[r.id]) : `<p class="muted">점검 불러오는 중</p>`}</div>
-      <label class="field"><span>법 질문</span><input id="ai-q" type="text" maxlength="300" placeholder="예: 폐어망 실어 나르려면 허가 받아야 해?"></label>
+      "법·현장 확인 (AI)",
+      `<div id="ai-check" data-id="${esc(r.id)}">${checkCache[r.id] ? checkView(checkCache[r.id]) : `<p class="muted">불러오는 중</p>`}</div>
+      <label class="field"><span>법 질문</span><input id="ai-q" type="text" maxlength="300" placeholder="예: 폐그물 배로 옮길 때 허가 필요 여부"></label>
       <div class="ai-row"><button type="button" class="btn ghost" data-act="ai-ask">질문</button></div><div id="ai-ans"></div>`,
-      "폐어구 관련 조문 57개에서만 답함, 법률 자문 확인 필요",
+      "폐어구 법 조문 57개 안에서만 답함 · 참고용"
     );
   }
-  const OK = { true: ["pos", "완료"], false: ["neg", "확인 필요"], null: ["", "안내"] };
+  const OK = { true: ["pos", "됨"], false: ["neg", "확인 필요"], null: ["", "참고"] };
   const checkItems = (list) =>
-    `<ul class="ai-check">${list.map((i) => `<li><span class="ai-tag ${OK[i.ok][0]}">${OK[i.ok][1]}</span>${esc(i.text)}${i.law.length ? `<small>근거 ${i.law.map(esc).join(", ")}</small>` : ""}</li>`).join("")}</ul>`;
+    `<ul class="ai-check">${list.map((i) => `<li><span class="ai-tag ${OK[i.ok][0]}">${OK[i.ok][1]}</span>${esc(i.text)}${i.law.length ? `<small>법 ${i.law.map(esc).join(", ")}</small>` : ""}</li>`).join("")}</ul>`;
   // 확인 필요 항목을 먼저 보이고, 완료·안내는 접어 둔다
   const checkView = (c) => {
     const need = c.items.filter((i) => i.ok === false),
       rest = c.items.filter((i) => i.ok !== false);
     return (
-      `<p class="ai-sum ${need.length ? "neg" : "pos"}">${need.length ? `확인 필요 ${need.length}건` : "확인 필요 없음"} <small>전체 ${c.items.length}건 중</small></p>` +
+      `<p class="ai-sum ${need.length ? "neg" : "pos"}">${need.length ? `확인 필요 ${need.length}건` : "확인 필요 없음"} <small>/ ${c.items.length}건</small></p>` +
       (need.length ? checkItems(need) : "") +
       (rest.length
-        ? `<details class="ai-more"><summary>완료·안내 ${rest.length}건 보기</summary>${checkItems(rest)}</details>`
+        ? `<details class="ai-more"><summary>나머지 ${rest.length}건</summary>${checkItems(rest)}</details>`
         : "")
     );
   };
   function aiScan() {
     if (!online) return "";
     return group(
-      "계량증명서 사진으로 채우기",
+      "무게 증명서 사진으로 채우기",
       aiOn.vision
-        ? `<label class="field"><span>계량증명서 사진</span><input id="ai-photo" type="file" accept="image/*" capture="environment"></label><div id="ai-scan"></div>`
-        : `<p class="muted">사진 읽기 모델이 꺼져 있어 계량값 직접 입력 필요</p>`,
-      "읽은 값은 원본과 대조해 확인한 뒤에만 입력 칸에 들어감",
+        ? `<label class="field"><span>무게 증명서 사진</span><input id="ai-photo" type="file" accept="image/*" capture="environment"></label><div id="ai-scan"></div>`
+        : `<p class="muted">사진 읽기 꺼짐 · 무게 직접 입력</p>`,
+      "원본과 맞춰 본 뒤에만 입력 칸에 들어감",
     );
   }
 
@@ -483,26 +500,6 @@
     delete checkCache[rec.id];
     render();
   }
-  function circHome() {
-    if (!online) return "";
-    const lots = items.flatMap((r) => (r.sales || []).map((s) => ({ ...s, ship: r.id })));
-    if (!lots.length) return "";
-    const sold = items.reduce(
-      (a, r) => {
-        const c = r.circulation;
-        return c ? { tons: a.tons + c.tons, revenue: a.revenue + c.revenue, gain: a.gain + c.siteGain } : a;
-      },
-      { tons: 0, revenue: 0, gain: 0 },
-    );
-    const open = lots.filter((s) => s.status === "offering");
-    return `<section class="card"><div class="sec-title"><div><h2>자원 순환 판매</h2><p>떼어 놓은 묶음은 원료로 팔고 나머지만 처리</p></div></div>
-      ${kv([
-        ["판매 완료", `${nf(3).format(sold.tons)}톤 · 매각 ${won(sold.revenue)}`],
-        ["집하장에 남은 돈", won(sold.gain), sold.gain >= 0 ? "pos" : "neg"],
-        ["매입 제안 받는 중", `${open.length}건`],
-      ])}
-      ${open.map((s) => `<a class="row" href="#/s/${esc(s.ship)}"><b>${esc(s.ship)} · ${esc(s.kind)} ${esc(s.material)} ${s.weight}톤</b><small>제안 ${s.offers.length}건 ›</small></a>`).join("")}</section>`;
-  }
   const opt = (list, sel) => list.map((o) => `<option${o === sel ? " selected" : ""}>${o}</option>`).join("");
   function lotView(r, s) {
     const offers = s.offers
@@ -510,41 +507,41 @@
         const m = o.money;
         const act =
           s.status === "offering" && o.status === "open"
-            ? `<button type="button" class="btn ghost sm" data-act="sale-accept" data-lot="${esc(s.id)}" data-offer="${esc(o.id)}">수락</button>`
-            : `<span class="ai-tag ${o.status === "accepted" ? "pos" : ""}">${o.status === "accepted" ? "수락" : o.status === "declined" ? "마감" : "열림"}</span>`;
-        return `<li><b>${esc(o.buyer)}</b> ${won(o.price)}/톤 · ${o.validUntil}까지${o.condition ? ` · ${esc(o.condition)}` : ""}${m ? `<small>매각 ${won(m.revenue)} · 피한 처리비 ${won(m.avoided)} · 준비비 −${won(m.prep)} · 수수료 −${won(m.teamFee)} → 집하장 ${won(m.siteGain)}</small>` : ""}<div class="ai-row">${act}</div></li>`;
+            ? `<button type="button" class="btn ghost sm" data-act="sale-accept" data-lot="${esc(s.id)}" data-offer="${esc(o.id)}">이 값에 팔기</button>`
+            : `<span class="ai-tag ${o.status === "accepted" ? "pos" : ""}">${o.status === "accepted" ? "팔기로 함" : o.status === "declined" ? "마감" : "받는 중"}</span>`;
+        return `<li><b>${esc(o.buyer)}</b> ${won(o.price)}/톤 · ${o.validUntil}까지${o.condition ? ` · ${esc(o.condition)}` : ""}${m ? `<small>판 돈 ${won(m.revenue)} + 아낀 처리비 ${won(m.avoided)} − 준비비 ${won(m.prep)} − 수수료 ${won(m.teamFee)} = <strong>${won(m.siteGain)}</strong></small>` : ""}<div class="ai-row">${act}</div></li>`;
       })
       .join("");
     const form =
-      s.status === "offering"
-        ? `<div class="offer-form">${field("구매 업체", "o-buyer", "", "text", 'maxlength="40" placeholder="업체가 직접 내면 비워 둠"')}${field("매입가 (원/톤)", "o-price", "", "number", 'placeholder="예: 200000"')}${field("유효일", "o-until", M.DEMO_DATE.slice(0, 8) + "30", "date")}<div class="ai-row"><button type="button" class="btn ghost sm" data-act="sale-offer" data-lot="${esc(s.id)}">매입 제안 입력</button></div></div>`
+      biz() && s.status === "offering"
+        ? `<div class="offer-form">${field("사려는 업체", "o-buyer", "", "text", 'maxlength="40" placeholder="업체가 직접 내면 비움"')}${field("살 값 (원/톤)", "o-price", "", "number", 'placeholder="예: 200000"')}${field("유효 날짜", "o-until", M.DEMO_DATE.slice(0, 8) + "30", "date")}<div class="ai-row"><button type="button" class="btn ghost sm" data-act="sale-offer" data-lot="${esc(s.id)}">구매 제안 입력</button></div></div>`
         : "";
-    return `<li class="lot"><p><b>${esc(s.kind)} · ${esc(s.material)} ${s.weight}톤</b> <span class="ai-tag ${GRADE[s.grade] ?? ""}">${esc(s.grade)}</span> <span class="ai-tag ${s.status === "sold" ? "pos" : ""}">${s.status === "sold" ? "판매 완료" : "판매 중"}</span></p>
-      <small>${esc(s.origin)}${s.note ? ` · ${esc(s.note)}` : ""}</small>${s.fixes?.length ? `<small>할 일: ${s.fixes.map(esc).join(" / ")}</small>` : ""}
-      <ul class="ai-check">${offers || `<li class="muted">아직 매입 제안 없음</li>`}</ul>${form}</li>`;
+    return `<li class="lot"><p><b>${esc(s.kind)} · ${esc(s.material)} ${s.weight}톤</b> <span class="ai-tag ${GRADE[s.grade] ?? ""}">${esc(s.grade)}</span> <span class="ai-tag ${s.status === "sold" ? "pos" : ""}">${s.status === "sold" ? "팔림" : "파는 중"}</span></p>
+      <small>${esc(s.origin)}${s.note ? ` · ${esc(s.note)}` : ""}</small>${s.fixes?.length ? `<small>할 일 · ${s.fixes.map(esc).join(" / ")}</small>` : ""}
+      <ul class="ai-check">${offers || `<li class="muted">구매 제안 없음</li>`}</ul>${form}</li>`;
   }
   function circSection(r) {
     if (!online) return "";
     const c = r.circulation;
     const lots = (r.sales || []).map((s) => lotView(r, s)).join("");
-    const add = `<details class="ai-more" id="sale-new"><summary>떼어 놓은 묶음 판매 등록</summary>
+    const add = `<details class="ai-more" id="sale-new"><summary>따로 떼어 둔 그물 팔기</summary>
       <label class="field"><span>어구 종류</span><select name="s-kind">${opt(GEAR, "폐자망")}</select></label>
       <label class="field"><span>재질</span><select name="s-material">${opt(MATS, "나일론")}</select></label>
-      ${field("중량 (톤)", "s-weight", "", "number", 'placeholder="예: 1"')}
+      ${field("무게 (톤)", "s-weight", "", "number", 'placeholder="예: 1"')}
       <label class="field"><span>나온 곳</span><select name="s-origin">${opt(ORIGINS, "쓰다가 배출")}</select></label>
-      <label class="choose"><input type="checkbox" name="s-separated" checked> 다른 어구와 따로 떼어 놓음</label>
-      <label class="choose"><input type="checkbox" name="s-intact" checked> 자르지 않은 온전한 상태</label>
-      <label class="choose"><input type="checkbox" name="s-deposit"> 어구보증금 표식이 붙어 있음</label>
+      <label class="choose"><input type="checkbox" name="s-separated" checked> 다른 그물과 따로 둠</label>
+      <label class="choose"><input type="checkbox" name="s-intact" checked> 자르지 않음</label>
+      <label class="choose"><input type="checkbox" name="s-deposit"> 보증금 표시 있음</label>
       <p class="muted">아직 붙어 있는 것</p>${ATTACH.map((a) => `<label class="choose"><input type="checkbox" name="s-att" value="${a}"> ${a}</label>`).join("")}
-      <div class="ai-row"><button type="button" class="btn ghost" data-act="sale-check">판매 판정</button><button type="button" class="btn ghost" data-act="sale-add">판매 등록</button></div>
+      <div class="ai-row"><button type="button" class="btn ghost" data-act="sale-check">팔 수 있는지 보기</button><button type="button" class="btn ghost" data-act="sale-add">팔기 등록</button></div>
       <div id="sale-out"></div></details>`;
     return group(
-      "자원 순환 판매",
-      (c && c.setAside ? kv([["따로 뗀 묶음", `${c.setAside}톤 (따로 싣고 따로 계량)`], ["처리로 갈 예상", `${c.processTons}톤`]]) : "") +
-      (c && c.lots ? kv([["판매 완료", `${c.tons}톤 · 매각 ${won(c.revenue)}`], ["집하장에 남은 돈", won(c.siteGain), c.siteGain >= 0 ? "pos" : "neg"], ["그물마중 수수료", won(c.teamFee)]]) : "") +
-        (lots ? `<ul class="lots">${lots}</ul>` : `<p class="muted">판매 묶음 없음. 종류별로 떼어 놓은 그물, 로프는 원료로 팔 수 있음</p>`) +
+      "그물 팔기",
+      (c && c.setAside ? kv([["따로 떼어 둔 양", `${c.setAside}톤`], ["처리로 보낼 양", `${c.processTons}톤`]]) : "") +
+      (c && c.lots ? kv([["판 양", `${c.tons}톤 · ${won(c.revenue)}`], ["집하장에 남은 돈", won(c.siteGain), c.siteGain >= 0 ? "pos" : "neg"], ["그물마중 수수료", won(c.teamFee)]]) : "") +
+        (lots ? `<ul class="lots">${lots}</ul>` : `<p class="muted">파는 그물 없음 · 종류별로 떼어 둔 그물·로프는 판매 가능</p>`) +
         add,
-      "준비비(섬 작업, 추가 운송)와 수수료율은 팀 가정. 매입가는 업체 제안으로만 받음",
+      "준비비·수수료율은 예시 값 · 사는 값은 업체 제안만 사용",
     );
   }
   function readLot() {
@@ -565,30 +562,31 @@
   const docsView = (d) => {
     const need = d.docs.filter((x) => x.needed),
       skip = d.docs.filter((x) => !x.needed);
+    // 한 줄 요약(상태 + 서류 이름)만 보이고, 누르면 누가·언제·직접 쓸 칸·근거가 펼쳐짐
     const li = (x) =>
-      `<li><span class="ai-tag ${STATUS_TAG[x.status] ?? ""}">${esc(x.status)}</span><b>${esc(x.name)}</b><small>${esc(x.owner)} · ${esc(x.when)}</small>${x.missing.length && x.needed ? `<small>직접 입력: ${x.missing.map(esc).join(", ")}</small>` : ""}<small>${esc(x.basis)}${x.note ? ` · ${esc(x.note)}` : ""}</small>${x.needed && Object.values(x.fields).some((v) => v != null && v !== "") ? `<div class="ai-row"><button type="button" class="btn ghost sm" data-act="doc-open" data-key="${esc(x.key)}">초안 보기</button></div>` : ""}</li>`;
+      `<li><details class="doc"><summary><span class="ai-tag ${STATUS_TAG[x.status] ?? ""}">${esc(x.status)}</span><b>${esc(x.name)}</b></summary><dl class="doc-body"><div><dt>누가</dt><dd>${esc(x.owner)}</dd></div><div><dt>언제</dt><dd>${esc(x.when)}</dd></div>${x.missing.length && x.needed ? `<div><dt>직접 쓸 칸</dt><dd>${x.missing.map(esc).join(", ")}</dd></div>` : ""}<div><dt>근거</dt><dd>${esc(x.basis)}${x.note ? `<small>${esc(x.note)}</small>` : ""}</dd></div></dl>${x.needed && Object.values(x.fields).some((v) => v != null && v !== "") ? `<div class="ai-row"><button type="button" class="btn ghost sm" data-act="doc-open" data-key="${esc(x.key)}">미리 채운 서류 보기</button></div>` : ""}</details></li>`;
     return (
-      `<p class="ai-sum">필요 서류 ${need.length}종</p><ul class="ai-check">${need.map(li).join("")}</ul>` +
-      (skip.length ? `<details class="ai-more"><summary>지금 단계에선 필요 없음 ${skip.length}종</summary><ul class="ai-check">${skip.map(li).join("")}</ul></details>` : "")
+      `<p class="ai-sum">필요한 서류 ${need.length}개 <small>눌러서 자세히</small></p><ul class="ai-check docs">${need.map(li).join("")}</ul>` +
+      (skip.length ? `<details class="ai-more"><summary>지금 필요 없는 서류 ${skip.length}개</summary><ul class="ai-check docs">${skip.map(li).join("")}</ul></details>` : "")
     );
   };
   function routeEdit(r) {
     if (!online) return "";
     return group(
-      "배편·결항 기록",
-      `<div id="route-box"><label class="field"><span>운항 상태</span><select name="rt-status">${opt(M.ROUTE_STATUS, r.route?.status || "예정")}</select></label>
-      ${field("연기한 출항일", "rt-date", "", "date")}
-      ${field("사유", "rt-reason", r.route?.reason || "", "text", 'maxlength="60" placeholder="예: 기상 악화"')}
-      <div class="ai-row"><button type="button" class="btn ghost sm" data-act="route-save">운항 상태 저장</button></div></div>`,
-      "연기하면 출항일이 바뀌고, 확정한 견적 유효일을 넘으면 업체와 다시 협의 단계로 돌아감",
+      "배 운항",
+      `<div id="route-box"><label class="field"><span>배 상태</span><select name="rt-status">${M.ROUTE_STATUS.map((o) => `<option value="${o}"${o === (r.route?.status || "예정") ? " selected" : ""}>${ROUTE[o]}</option>`).join("")}</select></label>
+      ${field("미룬 출발 날짜", "rt-date", "", "date")}
+      ${field("이유", "rt-reason", r.route?.reason || "", "text", 'maxlength="60" placeholder="예: 날씨 나쁨"')}
+      <div class="ai-row"><button type="button" class="btn ghost sm" data-act="route-save">저장</button></div></div>`,
+      "날짜를 미뤄 업체 조건 기한이 지나면 조건 다시 협의",
     );
   }
   function docsSection(r) {
     if (!online) return "";
     return group(
-      "AI 서류 안내",
-      `<div id="docs" data-id="${esc(r.id)}">${docsCache[r.id] ? docsView(docsCache[r.id]) : `<p class="muted">필요 서류 확인 중</p>`}</div>`,
-      "반출 단계와 기록을 보고 필요한 서류를 정하고 채울 수 있는 칸을 채움, 제출과 서명은 서류의 주인이 함",
+      "필요한 서류 (AI)",
+      `<div id="docs" data-id="${esc(r.id)}">${docsCache[r.id] ? docsView(docsCache[r.id]) : `<p class="muted">불러오는 중</p>`}</div>`,
+      "아는 칸만 미리 채움 · 제출·서명은 서류 주인 몫",
     );
   }
   async function loadDocs() {
@@ -603,92 +601,131 @@
     }
   }
 
+  let dtab = { id: null, key: "flow" };
   function detail(id) {
     const r = find(id);
-    if (!r)
-      return (
-        top("반출 상세", backBtn) +
-        `<p class="empty">해당 반출 건 조회 불가</p>`
-      );
-    const head = `<div class="dhead"><div class="between start"><div><small>${esc(r.id)}</small><h2>${esc(r.kind)} · ${esc(r.material)}</h2></div><span class="dicon">${ICON[r.status]}</span></div>
-      <div class="between end"><div class="big">${nf(3).format(r.weight)}<small>톤 · ${esc(M.packLabel(r))}</small></div><span class="glass">${NAMES[r.status]}</span></div>${track(r)}</div>`;
+    if (!r) return top("수거 상세", true) + `<p class="empty">찾을 수 없는 수거</p>`;
+    const checks = r.checks || [];
+    const head = `<section class="card ohead"><div class="between"><small>${when(r.departure)} 출발 · ${esc(mat(r.material))}</small>${badge(r.status)}</div>
+      <dl class="facets"><div><dt>무게</dt><dd>${amt(r.weight)}<small>톤</small></dd></div><div><dt>출발</dt><dd>${r.status === "settled" ? "도착" : dday(r.departure)}</dd></div><div><dt>보내기 전 확인</dt><dd>${checks.length}<small>/${M.CHECKS.length}</small></dd></div></dl>${track(r)}</section>`;
     const info = group(
-      "반출 정보",
+      "수거 정보",
       kv([
-        ["반출 예정", when(r.departure)],
-        ["예상 반출량", `${tons(r.weight)} · ${M.packLabel(r)}`],
+        ["출발", when(r.departure)],
+        ["그물 · 재질", `${r.kind} · ${mat(r.material)}`],
+        ["담는 방법", M.packLabel(r)],
         ...(r.route
           ? [
-              ["운반", `${r.route.mode}${r.route.vessel ? " · " + r.route.vessel : ""}${r.route.landingPort ? " → " + r.route.landingPort : ""}`],
-              ["운항 상태", `${r.route.status || "예정"}${r.route.delayedFrom ? ` (원래 ${when(r.route.delayedFrom)})` : ""}${r.route.reason ? " · " + r.route.reason : ""}`, ["결항", "연기"].includes(r.route.status) ? "neg" : ""],
-              ["적용 계약", r.route.contract || "미확인"],
+              ["운반 배", `${r.route.mode}${r.route.vessel ? " · " + r.route.vessel : ""}`],
+              ["배 상태", `${ROUTE[r.route.status || "예정"]}${r.route.reason ? " · " + r.route.reason : ""}`, ["결항", "연기"].includes(r.route.status) ? "neg" : ""],
             ]
           : []),
-        ["어구 · 재질", `${r.kind} · ${r.material}`],
-        ["지정 처리업체", r.facility],
-        [
-          "사전 점검",
-          r.checks?.length
-            ? `${r.checks.length}/${M.CHECKS.length} · ${r.checks.join(", ")}`
-            : "미기록",
-        ],
-      ]) + (r.note ? `<p class="memo">현장 메모 · ${esc(r.note)}</p>` : ""),
+        ["받는 업체", r.facility],
+        ["업체 알림 마감", `${when(M.noticeBy(r.departure, r.weight))} (${r.weight > 1 ? "하루 전" : "4시간 전"})`],
+        ["보내기 전 확인", `${checks.length}/${M.CHECKS.length}`, checks.length < M.CHECKS.length ? "neg" : ""],
+      ]) +
+        `<ul class="checks">${M.CHECKS.map((c) => `<li class="${checks.includes(c) ? "ok" : ""}">${checks.includes(c) ? "✓" : "✕"} ${esc(CHECK[c] || c)}</li>`).join("")}</ul>` +
+        (r.note ? `<p class="memo">메모 · ${esc(r.note)}</p>` : ""),
     );
     let body = "";
-    if (r.status === "registered") body = quoteEditor(r);
-    else if (r.status === "confirmed" && !sailed(r))
+    if (r.status === "registered") body = biz() ? quoteEditor(r) : quoteView(r);
+    else if (biz() && r.status === "confirmed" && sailed(r)) body = settleEditor(r) + terms(r);
+    else if (r.status === "confirmed")
       body =
         group(
-          "검수 입력 전",
-          `<p class="muted">${when(r.departure)} 출항 후 대천항 하선·계량 완료 시 실제 인수량 입력 가능</p>`,
+          sailed(r) ? "도착 후 무게 재는 중" : "배 출발 대기",
+          `<p class="muted">${sailed(r) ? "무게 재기 → 업체 확인 → 정산 순서" : when(r.departure) + " 출발 · 배 못 뜨면 아래 '배 운항'에 입력"}</p>`,
         ) + terms(r);
-    else if (r.status === "confirmed") body = settleEditor(r) + terms(r);
     else {
       const a = r.actual,
-        t = totals(r);
+        t = totals(r),
+        signed = acks()[r.id];
       body =
         group(
-          "계량·인수 결과",
+          "결과",
           kv([
-            ["실제 반출량", tons(a.total)],
-            ["최종 인수량", tons(a.accepted)],
-            ["선별·운반 등 추가비", won(a.extra ?? r.quotes[r.choice].extra)],
-            ["계량·인수 증빙", a.reference],
-            ["업체 확인자", a.signer || "미기록"],
-            ["잔재 사유", a.reason || "전량 인수"],
+            ["잰 무게", tons(a.total)],
+            ["업체가 가져간 양", tons(a.accepted)],
+            ["못 가져간 이유", a.reason || "전부 가져감"],
+            ["추가 작업비", won(a.extra ?? r.quotes[r.choice].extra)],
+            ["확인 번호", a.reference],
+            ["업체 확인자", a.signer || "없음"],
           ]),
         ) +
-        group("정산 내역", results(t)) +
+        (t ? group("돈", results(t)) : "") +
+        group(
+          "결과 확인 서명",
+          biz()
+            ? `<p class="${signed ? "ok-line" : "muted"}">${signed ? "✓ 어민 서명 완료" : "어민 서명 기다리는 중"}</p>`
+            : signed
+              ? `<p class="ok-line">✓ 서명 완료 · ${esc(new Date(signed).toLocaleString("ko-KR", { dateStyle: "short", timeStyle: "short" }))}</p>`
+              : `<label class="choose"><input type="checkbox" id="ack-ok"> 무게·가져간 양·이유 확인함</label><div class="actions"><button type="button" class="btn" data-act="ack" data-id="${esc(r.id)}">결과 확인 서명</button></div>`,
+          "업체와 집하장이 같은 결과에 각각 서명",
+        ) +
         terms(r);
     }
+    // 진행(지금 할 일) · 정보 · 확인(법·서류, 서버) · 팔기(서버)
+    if (dtab.id !== r.id) dtab = { id: r.id, key: "flow" };
+    const panes = [
+      ["flow", "진행", `<form id="edit" data-id="${esc(r.id)}" novalidate>${body}</form>`],
+      ["info", "정보", info + (r.status !== "settled" ? routeEdit(r) : "")],
+      ...(online ? [["check", "확인", (r.status !== "settled" ? aiCheck(r) : "") + docsSection(r)], ["sale", "팔기", circSection(r)]] : []),
+    ];
+    const cur = panes.find(([k]) => k === dtab.key) || panes[0];
     return (
-      top(esc(r.id), backBtn) +
-      `<div class="stack">${head}${info}${r.status !== "settled" ? routeEdit(r) + aiCheck(r) : ""}${circSection(r)}${docsSection(r)}<form id="edit" data-id="${esc(r.id)}" novalidate>${body}</form></div>`
+      top(esc(nameOf(r)), true) +
+      `<div class="stack">${head}<nav class="dtabs" role="tablist">${panes
+        .map(([k, l]) => `<button type="button" role="tab" data-act="dtab" data-key="${k}" class="${k === cur[0] ? "on" : ""}" aria-selected="${k === cur[0]}">${l}</button>`)
+        .join("")}</nav><div class="pane">${cur[2]}</div></div>`
     );
   }
 
+  // 업체 조건 2안 (어민은 보기만, 고르기는 사업자)
+  function quoteView(r) {
+    const rows = r.quotes.map((q) => {
+      try {
+        return [q, M.calculate(r, q, r.weight, q.expected)];
+      } catch {
+        return [q, null];
+      }
+    });
+    const ok = rows.filter(([, t]) => t);
+    const best = ok.length ? ok.reduce((a, b) => (b[1].cost < a[1].cost ? b : a))[0] : null;
+    return group(
+      "업체 조건 2가지",
+      `<p class="notice">업체 알림 마감 ${when(M.noticeBy(r.departure, r.weight))}</p>` +
+        thead(["방법", "가져갈 양·n", "드는 돈·n"]) +
+        rows
+          .map(
+            ([q, t]) =>
+              `<div class="trow q ${q === best ? "best" : ""}"><span><b>${esc(qName(q))}${q === best ? " · 더 쌈" : ""}</b><small>${esc(q.condition)}</small></span><span class="n">${amt(q.expected)}톤</span><span class="n">${t ? man(t.cost).replace("+", "") : "확인 필요"}</span></div>`,
+          )
+          .join(""),
+      "고르기는 사업자가 함",
+    );
+  }
+
+  // ── 사업자: 인수 조건 비교·확정, 검수·정산 입력 ──
   function quoteEditor(r) {
     const cards = r.quotes
       .map(
         (
           q,
           i,
-        ) => `<section class="group"><h3>${esc(q.label)}${q.repliedBy ? ` <span class="ai-tag pos">업체 회신 · ${esc(q.repliedBy)}</span>` : ""}</h3><div class="card flat qcard" data-q="${i}">
-        <label class="choose"><input type="radio" name="choice" value="${i}"> 이 조건 선택</label>
-        <label class="field"><span>인수 조건</span><textarea name="condition" rows="2">${esc(q.condition)}</textarea></label>
-        ${field("예상 인수량 (톤)", "expected", q.expected)}${field("인수분 처리비 (원/톤)", "rate", q.rate)}
-        ${field("잔재물 처리비 (원/톤)", "residualRate", q.residualRate)}${field("추가 선별·운반비 (원/건)", "extra", q.extra)}
-        ${field("견적 유효일", "validUntil", q.validUntil, "date")}<p class="qtotal" id="qt${i}"></p>${online ? `<div class="ai-row"><button type="button" class="btn ghost sm" data-act="quote-reply" data-q="${i}">업체 회신으로 저장</button></div>` : ""}</div></section>`,
+        ) => `<section class="group"><h3>${esc(qName(q))}${q.repliedBy ? ` <span class="ai-tag pos">업체 답변 받음</span>` : ""}</h3><div class="card flat qcard" data-q="${i}">
+        <label class="choose"><input type="radio" name="choice" value="${i}"> 이 방법 고르기</label>
+        <label class="field"><span>업체 조건</span><textarea name="condition" rows="2">${esc(q.condition)}</textarea></label>
+        ${field("가져갈 양 (톤)", "expected", q.expected)}${field("가져가는 양 처리비 (원/톤)", "rate", q.rate)}
+        ${field("못 가져간 양 처리비 (원/톤)", "residualRate", q.residualRate)}${field("추가 작업비 (원)", "extra", q.extra)}
+        ${field("조건 유효 날짜", "validUntil", q.validUntil, "date")}<p class="qtotal" id="qt${i}"></p>${online ? `<div class="ai-row"><button type="button" class="btn ghost sm" data-act="quote-reply" data-q="${i}">업체 답변으로 저장</button></div>` : ""}</div></section>`,
       )
       .join("");
     return (
-      `<section class="group"><h3>인수 조건 비교</h3><div class="card flat">` +
-      (r.weight > 1
-        ? `<p class="notice">⏰ 1톤 초과 반입 · 업체 신청 기한 ${when(M.noticeBy(r.departure))}(출항 24시간 전)</p>`
-        : "") +
-      `<p class="compare" id="compare"></p></div><p class="foot">동일 업체의 선별 조건 2안 · 예상 총비용에 인수 톤당 운영료 ${won(r.feeRate)} 포함 · 초깃값은 시연용 가정값</p></section>` +
+      `<section class="group"><h3>업체 조건 비교</h3><div class="card flat">` +
+      `<p class="notice">업체 알림 마감 ${when(M.noticeBy(r.departure, r.weight))} (${r.weight > 1 ? "하루 전" : "4시간 전"})</p>` +
+      `<p class="compare" id="compare"></p></div><p class="foot">드는 돈에 이용료 ${won(r.feeRate)}/톤 포함 · 처음 값은 예시</p></section>` +
       cards +
-      `<p class="err" id="err" hidden></p><div class="actions"><button type="button" class="btn" data-act="confirm-quote">인수 조건 확정</button><button type="button" class="btn ghost" data-act="draft-quote">견적 임시 저장</button></div>`
+      `<p class="err" id="err" hidden></p><div class="actions"><button type="button" class="btn" data-act="confirm-quote">이 조건으로 확정</button><button type="button" class="btn ghost" data-act="draft-quote">임시 저장</button></div>`
     );
   }
   function readQuotes(form, r) {
@@ -713,22 +750,22 @@
       const out = $("#qt" + i);
       try {
         const t = M.calculate(r, q, r.weight, q.expected);
-        out.textContent = `예상 총비용 ${won(t.cost)} · 고객 순절감 ${won(t.savings)}`;
+        out.innerHTML = `드는 돈 <b>${won(t.cost)}</b> · 아낀 돈 ${won(t.savings)}`;
         out.classList.remove("neg");
         if (q.validUntil >= day(r.departure))
           options.push({ label: q.label, cost: t.cost });
       } catch {
-        out.textContent = "비용 산출을 위한 물량·단가 확인 필요";
+        out.textContent = "양·가격 확인 필요";
         out.classList.add("neg");
       }
     });
     options.sort((a, b) => a.cost - b.cost);
     $("#compare").textContent =
       options.length !== 2
-        ? "두 견적의 수량·단가 및 출항일까지의 유효일 확인 필요"
+        ? "두 조건의 양·가격·유효 날짜 확인 필요"
         : options[1].cost > options[0].cost
-          ? `‘${options[0].label}’ 조건의 예상 총비용 ${won(options[1].cost - options[0].cost)} 절감`
-          : "두 조건의 예상 총비용 동일";
+          ? `‘${LABEL[options[0].label] || options[0].label}’ ${won(options[1].cost - options[0].cost)} 더 쌈`
+          : "두 조건 드는 돈 같음";
   }
 
   function settleEditor(r) {
@@ -736,23 +773,23 @@
     return (
       aiScan() +
       group(
-        "검수 입력",
-        field("실제 반출량 (톤)", "total", r.weight) +
-          field("최종 인수량 (톤)", "accepted", q.expected) +
-          field("실제 추가 선별·운반비 (원)", "extra", q.extra) +
+        "결과 입력",
+        field("잰 무게 (톤)", "total", r.weight) +
+          field("업체가 가져간 양 (톤)", "accepted", q.expected) +
+          field("추가 작업비 (원)", "extra", q.extra) +
           field(
-            "계량·인수 증빙번호",
+            "무게 증명서 번호",
             "reference",
             "",
             "text",
             'maxlength="100"',
           ) +
           field("업체 확인자", "signer", "", "text", 'maxlength="40"') +
-          `<label class="field"><span>잔재 발생 사유</span><textarea name="reason" rows="2" maxlength="350"></textarea></label>
-          <label class="choose agree"><input type="checkbox" name="agree"> 계량표·인수 내역 집하장·업체 상호 대조 완료</label>`,
-        `${esc(r.facility)} · ${esc(q.label)} · 입력 중량은 견적 예상치이므로 실측값 확인 필요`,
+          `<label class="field"><span>못 가져간 이유</span><textarea name="reason" rows="2" maxlength="350"></textarea></label>
+          <label class="choose agree"><input type="checkbox" name="agree"> 무게표를 집하장·업체와 맞춰 봄</label>`,
+        `${esc(r.facility)} · ${esc(qName(q))} · 처음 값은 예상치라 실제 값으로 고쳐야 함`,
       ) +
-      `<section class="group"><h3>예상 정산 내역</h3><div class="card flat" id="results"></div></section>
+      `<section class="group"><h3>예상 정산</h3><div class="card flat" id="results"></div></section>
       <p class="err" id="err" hidden></p><div class="actions"><button type="button" class="btn" data-act="settle" disabled>정산 확정</button></div>`
     );
   }
@@ -778,7 +815,7 @@
       );
     } catch {
       $("#results").innerHTML =
-        `<p class="muted">계량 총 반출량 및 그 범위 내 인수량 입력 필요</p>`;
+        `<p class="muted">잰 무게와 그보다 작은 가져간 양 입력 필요</p>`;
     }
   }
 
@@ -787,57 +824,52 @@
     const sel = (label, name, opts) =>
       `<label class="field"><span>${label}</span><select name="${name}">${opts.map((o) => `<option>${o}</option>`).join("")}</select></label>`;
     return (
-      top("반출 등록", backBtn) +
+      top("수거 신청") +
       `<form id="create" class="stack" novalidate>` +
       aiIntake() +
       group(
-        "집하 정보",
-        sel("어구 종류", "kind", [
+        "그물 정보",
+        sel("그물 종류", "kind", [
           "폐어망",
           "폐자망",
           "폐통발 그물",
           "혼합 그물",
         ]) +
           sel("재질", "material", [
-            "미확인",
+            "모름",
             "나일론",
             "폴리에틸렌",
             "폴리프로필렌",
             "혼합",
           ]) +
-          field("예상 반출량 (톤)", "weight", "", "number", 'placeholder="예: 4.5"') +
-          sel("담는 방식", "packaging", M.PACKS) +
-          field("개수 (마대·톤백)", "bags", "", "number", 'placeholder="더미면 비워 둠"') +
-          sel("운반 경로", "routeMode", M.ROUTES) +
+          field("예상 무게 (톤)", "weight", "", "number", 'placeholder="예: 4.5"') +
+          sel("담는 방법", "packaging", M.PACKS) +
+          field("자루 수", "bags", "", "number", 'placeholder="쌓아 두면 비움"') +
+          sel("운반 배", "routeMode", M.ROUTES) +
           field(
-            "출항 예정 일시",
+            "배 출발 날짜",
             "departure",
             M.DEMO_DATE + "T13:00",
             "datetime-local",
           ) +
           field(
-            "지정 처리업체",
+            "받는 업체",
             "facility",
             "보령 지정 재활용업체 (가상)",
             "text",
             'maxlength="70"',
           ) +
-          `<label class="field"><span>혼입물·현장 메모 (선택)</span><textarea name="note" rows="2" maxlength="400"></textarea></label>`,
+          `<label class="field"><span>메모 (선택)</span><textarea name="note" rows="2" maxlength="400"></textarea></label>`,
       ) +
       group(
-        "인수 기준 사전 점검",
+        "보내기 전 확인",
         M.CHECKS.map(
           (c) =>
-            `<label class="choose"><input type="checkbox" name="checks" value="${esc(c)}"> ${esc(c)}</label>`,
+            `<label class="choose"><input type="checkbox" name="checks" value="${esc(c)}"> ${esc(CHECK[c] || c)}</label>`,
         ).join(""),
-        "미충족 항목은 업체 거절·추가비 사유",
+        "빠진 항목은 업체가 안 받거나 추가 비용 청구",
       ) +
-      `<details class="group"><summary>운영 담당용 비용 가정 (집하장은 그대로 둠)</summary><div class="card flat">` +
-      field("기존 방식 처리비 (원/톤)", "baseRate", 300000) +
-      field("인수 톤당 운영료 (원)", "feeRate", 40000) +
-      field("건별 팀 직접비 (원)", "directCost", 110000) +
-      `</div><p class="foot">참고 단가 · 군산시수협 2026 인양쓰레기 기초단가 224,500원/톤(선별·계량·운반·재활용 포함) · 태안군 2026 하반기 폐어망 수거·처리 계약 84,268,800원</p></details>` +
-      `<p class="err" id="err" hidden></p><div class="actions"><button type="button" class="btn" data-act="create">반출 등록</button></div></form>`
+      `<p class="err" id="err" hidden></p><div class="actions"><button type="button" class="btn" data-act="create">수거 신청</button></div></form>`
     );
   }
 
@@ -879,7 +911,7 @@
       fillCreate(r.fields);
       out.innerHTML =
         (body.audio_base64 ? `<p class="memo">들은 말 · ${esc(r.heard)}</p>` : "") + factList(r.facts);
-      toast("AI가 채운 칸 확인 후 등록 필요");
+      toast("채운 칸 확인 후 신청");
     } catch (e) {
       out.innerHTML = `<p class="err">${esc(e.message)}</p>`;
     }
@@ -910,7 +942,7 @@
       btn.textContent = "■ 멈추고 채우기";
       setTimeout(() => recorder?.stop(), 30000); // 서버는 30초까지 받음
     } catch {
-      toast("마이크를 쓸 수 없음, 글로 입력 필요");
+      toast("마이크 사용 불가 · 글로 입력");
     }
   }
   async function loadCheck() {
@@ -977,6 +1009,7 @@
   }
 
   const acts = {
+    "ai-use": useScan,
     "ai-text": () => {
       const t = $("#ai-text").value.trim();
       t ? runIntake({ text: t }) : toast("말하거나 적은 내용 입력 필요");
@@ -993,7 +1026,6 @@
         $("#ai-ans").innerHTML = `<p class="err">${esc(e.message)}</p>`;
       }
     },
-    "ai-use": useScan,
     async "sale-check"() {
       const out = $("#sale-out");
       out.innerHTML = `<p class="muted">AI가 판정하는 중</p>`;
@@ -1011,7 +1043,7 @@
     async "sale-add"() {
       try {
         replaceItem(await window.GmServer.trade.addLot(curId(), readLot()));
-        toast("판매 묶음 등록 완료, 업체 매입 제안 대기");
+        toast("팔기 등록 완료");
       } catch (e) {
         $("#sale-out").innerHTML = `<p class="err">${esc(e.message)}</p>`;
       }
@@ -1023,7 +1055,7 @@
         const body = { price: Number(v("o-price")), validUntil: v("o-until") };
         if (v("o-buyer")) body.buyer = v("o-buyer");
         replaceItem(await window.GmServer.trade.offer(curId(), el.dataset.lot, body));
-        toast("매입 제안 입력 완료");
+        toast("구매 제안 입력 완료");
       } catch (e) {
         toast(e.message);
       }
@@ -1031,7 +1063,7 @@
     async "sale-accept"(el) {
       try {
         replaceItem(await window.GmServer.trade.accept(curId(), el.dataset.lot, el.dataset.offer));
-        toast("판매 확정, 집하장 몫 계산 완료");
+        toast("팔기 확정");
       } catch (e) {
         toast(e.message);
       }
@@ -1043,7 +1075,7 @@
       try {
         const q = readQuotes(form, r)[i];
         replaceItem(await window.GmServer.trade.reply(r.id, i, q));
-        toast("업체 회신으로 저장 완료");
+        toast("업체 답변 저장 완료");
       } catch (e) {
         fail(e);
       }
@@ -1055,7 +1087,7 @@
       if (body.status === "연기") body.delayedTo = v("rt-date");
       try {
         replaceItem(await window.GmServer.trade.route(curId(), body));
-        toast(body.status === "연기" ? "출항일 연기 기록 완료" : "운항 상태 저장 완료");
+        toast(body.status === "연기" ? "출발 날짜 미룸" : "배 상태 저장");
       } catch (e) {
         toast(e.message);
       }
@@ -1067,24 +1099,48 @@
         toast(e.message);
       }
     },
+    ack(el) {
+      if (!$("#ack-ok").checked) return toast("확인 체크 필요");
+      try {
+        localStorage.setItem(ACK, JSON.stringify({ ...acks(), [el.dataset.id]: new Date().toISOString() }));
+      } catch {
+        return toast("저장 불가");
+      }
+      render();
+      toast("서명 완료");
+    },
+    role(el) {
+      role = el.dataset.role;
+      try {
+        localStorage.setItem(ROLE, role);
+      } catch {}
+      location.hash = biz() ? "#/ops" : "#/home";
+      render();
+    },
+    dtab(el) {
+      dtab.key = el.dataset.key;
+      const y = $("#screen").scrollTop;
+      render();
+      $("#screen").scrollTop = y;
+    },
     guide: () => $("#guide").showModal(),
     async reset() {
       if (online) {
         try {
           items = await window.GmServer.reset();
         } catch (e) {
-          return toast("서버 초기화 실패, " + e.message);
+          return toast("초기화 실패 · " + e.message);
         }
         $("#guide").close();
         render();
-        return toast("시연 데이터 초기 상태 복원 완료");
+        return toast("예시 자료로 초기화 완료");
       }
       items = M.seed();
       warn = false;
       persist();
       $("#guide").close();
       render();
-      toast("시연 데이터 초기 상태 복원 완료");
+      toast("예시 자료로 초기화 완료");
     },
     back: () =>
       history.length > 1 ? history.back() : (location.hash = "#/home"),
@@ -1096,10 +1152,10 @@
       try {
         const a = readActual(form);
         if (a.accepted < a.total && !a.reason)
-          throw new Error("미인수 물량의 사유 기재 필요");
+          throw new Error("못 가져간 이유 입력 필요");
         save({ ...r, status: "settled", actual: a });
         render();
-        toast("실제 인수량 기준 정산 확정 완료");
+        toast("정산 확정");
       } catch (e) {
         fail(e);
       }
@@ -1127,13 +1183,14 @@
           quotes: M.defaults(weight, String(departure).slice(0, 10)),
           choice: null,
           actual: null,
-          baseRate: Number(d.get("baseRate")),
-          feeRate: Number(d.get("feeRate")),
-          directCost: Number(d.get("directCost")),
+          // 단가 가정은 사업자 콘솔에서 조정 (시연 기본값)
+          baseRate: 300000,
+          feeRate: 40000,
+          directCost: 110000,
         };
         save(r);
         location.replace("#/s/" + r.id);
-        toast("반출 건 등록 완료");
+        toast("수거 신청 완료");
       } catch (e) {
         fail(e);
       }
@@ -1147,11 +1204,11 @@
       let choice = null;
       if (confirm) {
         const c = form.querySelector("[name=choice]:checked");
-        if (!c) throw new Error("확정할 인수 조건 1건 선택 필요");
+        if (!c) throw new Error("조건 1개 선택 필요");
         choice = Number(c.value);
         if (quotes[choice].validUntil < day(r.departure))
           throw new Error(
-            "선택 견적의 출항일 전 만료 · 견적 유효일 재확인 필요",
+            "조건 유효 날짜가 배 출발 전에 끝남 · 날짜 확인 필요",
           );
       }
       save({
@@ -1162,7 +1219,7 @@
       });
       render();
       toast(
-        confirm ? "출항 전 인수 조건 확정 완료" : "인수 조건 초안 저장 완료",
+        confirm ? "조건 확정" : "임시 저장 완료",
       );
     } catch (e) {
       fail(e);
@@ -1183,55 +1240,53 @@
       return;
     }
     const form = e.target.closest("#edit");
-    if (!form || e.target.closest("#ai-scan")) return;
-    const r = find(form.dataset.id);
-    if (r.status === "registered") updateQuotes(form, r);
-    else updateSettle(form, r);
+    if (form && !e.target.closest("#ai-scan")) refreshEditor(form);
   });
+  // 사업자 편집기가 열려 있을 때만 예상 비용·정산을 다시 계산
+  function refreshEditor(form) {
+    const r = find(form.dataset.id);
+    if ($("#compare")) updateQuotes(form, r);
+    else if ($("#results")) updateSettle(form, r);
+  }
 
   document.addEventListener("change", (e) => {
     if (e.target.id === "ai-photo" && e.target.files[0]) runScan(e.target.files[0]);
   });
 
-  function countUp() {
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    document.querySelectorAll("[data-count]").forEach((el) => {
-      const end = Number(el.dataset.count),
-        d = Number(el.dataset.d),
-        t0 = performance.now();
-      const step = (now) => {
-        const t = Math.min(1, (now - t0) / 1000);
-        el.textContent = (end * (1 - Math.pow(1 - t, 3))).toFixed(d);
-        if (t < 1) requestAnimationFrame(step);
-      };
-      requestAnimationFrame(step);
-    });
-  }
-
   function render() {
-    const [, view = "home", arg] = (location.hash || "#/home").split("/");
+    let [, view = biz() ? "ops" : "home", arg] = (location.hash || "#/").split("/");
+    // 다른 역할 전용 화면 주소로 들어오면 지금 역할의 첫 화면으로
+    const only = { home: "fisher", settle: "fisher", new: "fisher", ops: "biz", ledger: "biz", ref: "biz" };
+    if (only[view] && only[view] !== role) {
+      view = biz() ? "ops" : "home";
+      history.replaceState(null, "", "#/" + view);
+    }
     const screens = {
       home,
+      ops,
+      ledger,
+      rules,
+      ref: () => ref(arg),
       list: () => list(arg),
       settle: settlements,
       s: () => detail(decodeURIComponent(arg || "")),
       new: create,
     };
     const screen = $("#screen");
-    screen.innerHTML = (screens[view] || home)();
+    screen.innerHTML = (screens[view] || (biz() ? ops : home))();
+    $(".tabbar").innerHTML = TABS[role]
+      .map(([k, i, l]) =>
+        k === "guide"
+          ? `<button type="button" data-act="guide">${ic(i)}<span>${l}</span></button>`
+          : `<a href="#/${k}" data-tab="${k}" aria-label="${l}">${ic(i)}<span>${l}</span></a>`,
+      )
+      .join("");
     screen.scrollTop = 0;
-    const tab = view === "s" || view === "new" ? "" : view;
+    const tab = view === "s" ? "" : view;
     document
       .querySelectorAll("[data-tab]")
       .forEach((a) => a.classList.toggle("on", a.dataset.tab === tab));
-    document.body.classList.toggle("sub", !tab);
-    const form = $("#edit");
-    if (form) {
-      const r = find(form.dataset.id);
-      if (r.status === "registered") updateQuotes(form, r);
-      else if (r.status === "confirmed" && sailed(r)) updateSettle(form, r);
-    }
-    countUp();
+    if ($("#edit")) refreshEditor($("#edit"));
     loadCheck();
     loadDocs();
   }
@@ -1246,6 +1301,6 @@
       .then((s) => (aiOn = s))
       .catch(() => {})
       .finally(render);
-    toast("서버 저장 모드로 연결됨");
+    toast("서버 연결됨");
   });
 })();

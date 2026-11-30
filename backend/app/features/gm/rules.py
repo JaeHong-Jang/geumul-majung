@@ -80,9 +80,9 @@ def check_accepted(total, accepted) -> None:
         raise RuleError("인수 중량의 반출 중량 초과 불가")
 
 
-def notice_by(departure: str) -> str:
-    """1톤 초과 반입은 출항 24시간 전 업체 신청."""
-    return (datetime.fromisoformat(departure) - timedelta(days=1)).strftime("%Y-%m-%dT%H:%M")
+def notice_by(departure: str, weight: float = float("inf")) -> str:
+    """업체 신청 기한: 1톤 초과는 출항 24시간 전, 1톤 이하는 4시간 전 (Fisheries Iceland)."""
+    return (datetime.fromisoformat(departure) - timedelta(hours=24 if weight > 1 else 4)).strftime("%Y-%m-%dT%H:%M")
 
 
 def defaults(weight, when: str) -> list[dict]:

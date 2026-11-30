@@ -82,6 +82,7 @@ def test_시연_데이터와_반출번호():
     assert rules.allocate_id([r["id"] for r in lots]) == "SS-2611-007"
     assert rules.allocate_id([r["id"] for r in lots], "2026-12-01") == "SS-2612-001"
     assert rules.notice_by("2026-11-27T08:30") == "2026-11-26T08:30"
+    assert rules.notice_by("2026-11-27T08:30", 0.8) == "2026-11-27T04:30"
     with pytest.raises(rules.RuleError, match="사전 점검"):
         rules.verify({**lots[0], "checks": ["임의"]})
 
