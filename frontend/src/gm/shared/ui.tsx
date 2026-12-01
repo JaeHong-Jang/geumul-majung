@@ -1,6 +1,6 @@
-// 그물마중 공통 화면 조각: 라우터, 아이콘, 삼지창, 하단 탭, 진행 단계, 카드·표·목록, 시트, 알림
+// 그물마중 공통 화면 조각: 라우터, 아이콘, 하단 탭, 진행 단계, 카드·표·목록, 시트, 알림
 import { useEffect, useState, type ReactNode } from "react";
-import { type Rec, type Todo, NAMES, STEPS, stepOf, prongOf, nameOf, amt, short, dday, useStore, setToast } from "./store";
+import { type Rec, type Todo, NAMES, STEPS, stepOf, nameOf, amt, short, dday, useStore, setToast } from "./store";
 
 // ── 라우터: #/화면/값 ─────────────────────────────────────────
 export function useRoute(): string[] {
@@ -51,32 +51,6 @@ export function Icon({ name, size = 24 }: { name: string; size?: number }) {
   );
 }
 
-// ── 삼지창: 세 갈래 = 모으기 · 싣기 · 되살리기 ──────────────────────
-export function Trident({ size = 40, lit = 3, color = "currentColor" }: { size?: number; lit?: 0 | 1 | 2 | 3; color?: string }) {
-  const tips = [
-    [8, 6],
-    [20, 3],
-    [32, 6],
-  ] as const;
-  return (
-    <svg width={size} height={size * 1.2} viewBox="0 0 40 48" fill="none" aria-hidden="true">
-      <path d="M20 3v42M8 6v10c0 6 5 9 12 9s12-3 12-9V6" stroke={color} strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M13 31h14M14 36h12" stroke={color} strokeWidth="2" strokeLinecap="round" opacity=".55" />
-      {tips.map(([x, y], i) => (
-        <circle key={i} cx={x} cy={y} r={i < lit ? 3.6 : 2.6} fill="var(--gold)" opacity={i < lit ? 1 : 0.3} />
-      ))}
-    </svg>
-  );
-}
-export function Waves({ color = "var(--wave)", opacity = 0.5 }: { color?: string; opacity?: number }) {
-  return (
-    <svg className="waves" viewBox="0 0 400 60" preserveAspectRatio="none" aria-hidden="true">
-      <path d="M0 30c40 0 40-14 80-14s40 14 80 14 40-14 80-14 40 14 80 14 40-14 80-14v44H0z" fill={color} opacity={opacity * 0.6} />
-      <path d="M0 42c40 0 40-12 80-12s40 12 80 12 40-12 80-12 40 12 80 12 40-12 80-12v30H0z" fill={color} opacity={opacity} />
-    </svg>
-  );
-}
-
 // ── 틀 ───────────────────────────────────────────────────────
 export interface Tab {
   key: string;
@@ -117,18 +91,13 @@ export function TabBar({ tabs, active, onSheet }: { tabs: Tab[]; active: string;
     </nav>
   );
 }
-export function TopBar({ title, back, logo, right }: { title: string; back?: boolean; logo?: boolean; right?: ReactNode }) {
+export function TopBar({ title, back, right }: { title: string; back?: boolean; right?: ReactNode }) {
   return (
     <header className="topbar">
       {back && (
         <button type="button" className="icon-btn" aria-label="뒤로" onClick={() => (history.length > 1 ? history.back() : go("/"))}>
           <Icon name="back" />
         </button>
-      )}
-      {logo && (
-        <span className="logo">
-          <Trident size={24} lit={3} />
-        </span>
       )}
       <h1 className="t-section">{title}</h1>
       {right}
@@ -194,13 +163,13 @@ export function Card({ title, more, children, className = "" }: { title?: ReactN
     </section>
   );
 }
-/** 제목 + 흰 카드 + 아래 작은 글(팀원 앱의 group) */
+/** 카드 하나: 제목 · 내용 · 아래 작은 글이 모두 같은 왼쪽 선에 정렬 */
 export function Group({ title, foot, children }: { title: ReactNode; foot?: ReactNode; children: ReactNode }) {
   return (
-    <section className="group">
+    <section className="card group">
       <h3 className="t-section">{title}</h3>
-      <div className="card flat">{children}</div>
-      {foot && <p className="t-caption">{foot}</p>}
+      {children}
+      {foot && <p className="t-caption group-foot">{foot}</p>}
     </section>
   );
 }
@@ -222,9 +191,6 @@ export function StatusBadge({ r }: { r: Rec }) {
 export function Empty({ title, body, action }: { title: string; body?: string; action?: ReactNode }) {
   return (
     <div className="card flat empty">
-      <span className="muted">
-        <Trident size={32} lit={0} />
-      </span>
       <p className="t-section">{title}</p>
       {body && <p className="t-caption">{body}</p>}
       {action}
@@ -239,23 +205,7 @@ export function Err({ msg }: { msg: string }) {
   ) : null;
 }
 
-// ── 진행: 삼지창 세 갈래 + 6단계(택배 조회식) ───────────────────────
-export function Prongs({ r, dark }: { r: Rec; dark?: boolean }) {
-  const { acks } = useStore();
-  const lit = prongOf(r, acks);
-  return (
-    <div className={"prongs" + (dark ? " dark" : "")} aria-label={`세 갈래 중 ${lit}갈래`}>
-      <span className="logo">
-        <Trident size={26} lit={lit} />
-      </span>
-      {["모으기", "싣기", "되살리기"].map((t, i) => (
-        <span key={t} className={i < lit ? "on" : ""}>
-          {t}
-        </span>
-      ))}
-    </div>
-  );
-}
+// ── 진행: 6단계(택배 조회식) ──────────────────────────────────
 export function Steps({ r }: { r: Rec }) {
   const { acks } = useStore();
   const now = stepOf(r, acks);
@@ -270,13 +220,13 @@ export function Steps({ r }: { r: Rec }) {
     </ol>
   );
 }
-/** 폭풍 바다 진행 카드: 어떤 수거인지 · 세 갈래 · 6단계 · 지금 할 일 */
+/** 진행 카드: 어떤 수거인지 · 6단계 · 지금 할 일 */
 export function FlowCard({ title, r, now }: { title: string; r: Rec | undefined; now: string }) {
   return (
-    <section className="card storm flow">
+    <section className="card flow">
       <div className="between">
         <h2 className="t-section">{title}</h2>
-        <a className="link gold" href="#/list">
+        <a className="link" href="#/list">
           전체 ›
         </a>
       </div>
@@ -288,7 +238,6 @@ export function FlowCard({ title, r, now }: { title: string; r: Rec | undefined;
             </b>
             <small className="t-caption">자세히 ›</small>
           </div>
-          <Prongs r={r} dark />
           <Steps r={r} />
           <p className="flow-now">
             지금 <b>{now}</b>
@@ -315,18 +264,60 @@ export function Bars({ list, pick }: { list: Rec[]; pick: Rec | undefined }) {
     </div>
   );
 }
-export function TodoRow({ t }: { t: Todo }) {
+/** ERP 작업 목록: 상태 필터(건수) · 머리 행 · 한 줄짜리 행(기한 · 작업/세부 · 대상 · 상태) */
+const TONE: Record<string, [string, string]> = { neg: ["긴급", "tn-neg"], warn: ["주의", "tn-warn"], "": ["일반", "tn-none"] };
+export function Worklist({ list, title = "할 일" }: { list: Todo[]; title?: string }) {
+  const [f, setF] = useState<"all" | "neg" | "warn" | "">("all");
+  const n = (k: string) => list.filter((t) => t.tone === k).length;
+  const rows = f === "all" ? list : list.filter((t) => t.tone === f);
+  const chips: ["all" | "neg" | "warn" | "", string, number][] = [
+    ["all", "전체", list.length],
+    ["neg", "긴급", n("neg")],
+    ["warn", "주의", n("warn")],
+    ["", "일반", n("")],
+  ];
   return (
-    <a className={"todo t-" + (t.tone || "none")} href={`#/s/${encodeURIComponent(t.r.id)}`}>
-      <span className="todo-d">{t.r.status === "settled" ? "서명" : dday(t.r.departure)}</span>
-      <span className="grow">
-        <b>{t.what}</b>
-        <small>
-          <em>{nameOf(t.r)}</em> · {t.sub}
-        </small>
-      </span>
-      <Icon name="chevron" size={20} />
-    </a>
+    <section className="card wl">
+      <div className="wl-head">
+        <h2 className="t-section">{title}</h2>
+        <span className="wl-total tnum">{list.length}건</span>
+      </div>
+      <div className="wl-filter" role="group" aria-label="상태 필터">
+        {chips.map(([k, l, c]) => (
+          <button key={l} type="button" aria-pressed={f === k} className={f === k ? "on" : ""} onClick={() => setF(k)} disabled={!c && k !== "all"}>
+            {l} <b className="tnum">{c}</b>
+          </button>
+        ))}
+      </div>
+      <div className="wl-cols" aria-hidden="true">
+        <span>기한</span>
+        <span>작업</span>
+        <span className="r">대상</span>
+      </div>
+      {rows.length ? (
+        rows.map((t, k) => {
+          const [label, cls] = TONE[t.tone] ?? ["일반", "tn-none"];
+          return (
+            <a key={k} className={"wl-row " + cls} href={`#/s/${encodeURIComponent(t.r.id)}`}>
+              <span className="wl-due tnum">{t.r.status === "settled" ? "서명" : dday(t.r.departure)}</span>
+              <span className="wl-what">
+                <b>
+                  <i className={"wl-dot " + cls} aria-label={label} />
+                  {t.what}
+                </b>
+                <small>{t.sub}</small>
+              </span>
+              <span className="wl-obj">
+                <b className="tnum">{short(t.r.departure)}</b>
+                <small>{t.r.kind}</small>
+              </span>
+            </a>
+          );
+        })
+      ) : (
+        <p className="t-caption wl-empty">해당 작업 없음</p>
+      )}
+    </section>
   );
 }
 /** 표: 머리 + 줄. cols의 '·n'은 숫자 칸(오른쪽 정렬) */
@@ -385,25 +376,21 @@ export const PHOTO_CREDITS = [
   "자망과 부표 · W.carter · CC BY-SA 4.0",
   "바다에서 건진 그물 · National Marine Sanctuaries · 퍼블릭 도메인",
 ];
-export function StatusRow({ title, sub, chip, onMenu }: { title: string; sub: string; chip?: ReactNode; onMenu?: () => void }) {
+/** 홈 머리글: 제목, 아래 한 줄(장소 · 연결 상태 · 덧붙임), 오른쪽 안내 버튼 */
+export function HomeHead({ title, place, extra, onMenu }: { title: string; place: string; extra?: string | undefined; onMenu?: () => void }) {
   const { online } = useStore();
   return (
-    <header className="status-row">
-      <div className="status-pill">
-        <span className="status-ic">
-          <Trident size={22} lit={3} />
-        </span>
-        <span className="stack0">
-          <b>{title}</b>
-          <small>
-            <i className={"dot" + (online ? " on" : "")} />
-            {online ? "서버 연결됨" : sub}
-          </small>
-        </span>
+    <header className="home-head">
+      <div className="stack0 grow">
+        <h1 className="t-title">{title}</h1>
+        <small className="t-caption">
+          <i className={"dot" + (online ? " on" : "")} />
+          {place} · {online ? "서버 연결됨" : "기기 저장"}
+          {extra ? ` · ${extra}` : ""}
+        </small>
       </div>
-      {chip && <span className="status-chip">{chip}</span>}
       {onMenu && (
-        <button type="button" className="status-chip round" aria-label="안내" onClick={onMenu}>
+        <button type="button" className="icon-btn" aria-label="안내" onClick={onMenu}>
           <Icon name="dots" />
         </button>
       )}
@@ -456,9 +443,9 @@ export function SectionHead({ title, more }: { title: string; more?: { href: str
     </div>
   );
 }
-export function QuickTile({ icon, title, sub, href, dark, photo, count }: { icon: string; title: string; sub: string; href: string; dark?: boolean; photo?: string; count?: number }) {
+export function QuickTile({ icon, title, sub, href, dark, photo }: { icon: string; title: string; sub: string; href: string; dark?: boolean; photo?: string }) {
   return (
-    <a className={"quick" + (dark ? " dark" : "")} href={href} style={dark && photo ? { backgroundImage: `linear-gradient(180deg, rgb(15 60 58 / 55%), rgb(11 42 41 / 92%)), url("${photo}")` } : undefined}>
+    <a className={"quick" + (dark ? " dark" : "")} href={href} style={dark && photo ? { backgroundImage: `linear-gradient(180deg, rgb(36 70 90 / 45%), rgb(30 58 76 / 88%)), url("${photo}")` } : undefined}>
       <div className="quick-top">
         <span className="quick-ic">
           <Icon name={icon} size={22} />
@@ -470,7 +457,6 @@ export function QuickTile({ icon, title, sub, href, dark, photo, count }: { icon
       </div>
       <div className="quick-foot">
         {!dark && <small>{sub}</small>}
-        {!!count && <span className="quick-count">{count}</span>}
         <span className="quick-go">
           <Icon name="chevron" size={16} />
         </span>
@@ -481,7 +467,7 @@ export function QuickTile({ icon, title, sub, href, dark, photo, count }: { icon
 export function GalleryHead({ photo, title, sub, search, onSearch }: { photo: string; title: string; sub: string; search: string; onSearch: (v: string) => void }) {
   const [open, setOpen] = useState(!!search);
   return (
-    <section className="gallery-head" style={{ backgroundImage: `linear-gradient(180deg, transparent 35%, rgb(233 240 239 / 96%) 100%), url("${photo}")` }}>
+    <section className="gallery-head" style={{ backgroundImage: `linear-gradient(180deg, transparent 35%, rgb(243 247 249 / 96%) 100%), url("${photo}")` }}>
       <div className="gallery-title">
         <span className="stack0 grow">
           <b>{title}</b>
@@ -498,25 +484,5 @@ export function GalleryHead({ photo, title, sub, search, onSearch }: { photo: st
         </label>
       )}
     </section>
-  );
-}
-export function PhotoCard({ r }: { r: Rec }) {
-  return (
-    <a className="pcard" href={`#/s/${encodeURIComponent(r.id)}`} style={{ backgroundImage: `linear-gradient(180deg, transparent 40%, rgb(8 24 30 / 82%) 100%), url("${photoOf(r)}")` }}>
-      <span className={"pcard-badge st-" + r.status}>{NAMES[r.status]}</span>
-      <span className="pcard-foot">
-        <span className="stack0 grow">
-          <b>
-            {r.kind.replace(/^폐/, "")} {amt(r.weight)}톤
-          </b>
-          <small>
-            {short(r.departure)} 출발 · {dday(r.departure)}
-          </small>
-        </span>
-        <span className="pcard-go">
-          <Icon name="chevron" size={16} />
-        </span>
-      </span>
-    </a>
   );
 }

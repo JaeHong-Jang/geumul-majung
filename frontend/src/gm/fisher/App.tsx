@@ -1,36 +1,15 @@
 // 그물마중 어민 앱(어민·집하장): 홈 · 수거 목록 · 수거 신청 · 결과 확인 · 안내
-// 기능은 팀원 app/app.js(어민 역할) 그대로, 화면은 그물마중 디자인(폭풍 바다의 삼지창)
+// 기능은 팀원 app/app.js(어민 역할) 그대로, 화면은 은은한 바다색 단순 구성
 import { useEffect, useRef, useState } from "react";
-import { type Fact, type Rec, M, server, useStore, save, toast, start, amt, man, short, day, dday, byDate, totals, nameOf, todos, CHECK } from "../shared/store";
-import { Icon, Trident, Waves, TabBar, TopBar, Toasts, Group, KV, Err, Prongs, Steps, TodoRow, Table, type Tab, useRoute, go, shrink, StatusRow, HeroCard, Metrics, SectionHead, QuickTile, photoOf } from "../shared/ui";
+import { type Fact, type Rec, M, server, useStore, save, toast, start, amt, man, short, day, byDate, totals, nameOf, todos, CHECK } from "../shared/store";
+import { Icon, TabBar, TopBar, Toasts, Group, KV, Err, Steps, Worklist, Table, type Tab, useRoute, go, shrink, HomeHead, HeroCard, Metrics, SectionHead, QuickTile, photoOf } from "../shared/ui";
 import { ListScreen, Detail, RulesScreen, GuideSheet, activeOf, tonsOf } from "../shared/screens";
 
-const ONBOARD = "gm:fisher:onboarded";
 export default function App() {
   const [view = "home", arg = ""] = useRoute();
   const { items, acks } = useStore();
   const [guide, setGuide] = useState(false);
-  const [onboarded, setOnboarded] = useState(() => {
-    try {
-      return localStorage.getItem(ONBOARD) === "1";
-    } catch {
-      return true;
-    }
-  });
   useEffect(start, []);
-  if (!onboarded)
-    return (
-      <Onboarding
-        done={() => {
-          try {
-            localStorage.setItem(ONBOARD, "1");
-          } catch {
-            /* 저장 불가 */
-          }
-          setOnboarded(true);
-        }}
-      />
-    );
   const unsigned = items.filter((r) => r.status === "settled" && !acks[r.id]).length;
   const TABS: Tab[] = [
     { key: "home", label: "홈", icon: "home" },
@@ -63,57 +42,6 @@ export default function App() {
   );
 }
 
-// ── 온보딩: 그물의 이야기(삼지창 끝이 하나씩 빛남) ─────────────────────
-const STORY = [
-  { lit: 0, title: "바다에 남은 그물,\n이제 값이 돼요", body: "삽시도 어민이 내놓은 폐어망을\n재활용 업체가 받아 가요" },
-  { lit: 1, title: "모으기\n사진 찍고 신청해요", body: "그물 사진 한 장 찍고\n종류와 무게만 고르면 돼요" },
-  { lit: 2, title: "싣기\n배에 실어 보내요", body: "업체 조건은 사업자가 정하고\n배가 못 뜨면 바로 알려 드려요" },
-  { lit: 3, title: "되살리기\n결과를 확인해요", body: "도착해서 잰 무게와 가져간 양을 보고\n결과 확인 서명을 해요" },
-] as const;
-function Onboarding({ done }: { done: () => void }) {
-  const [i, setI] = useState(0);
-  const s = STORY[i] ?? STORY[0];
-  const last = i === STORY.length - 1;
-  return (
-    <div className="app app-fisher storm onboard">
-      <div className="between onboard-top">
-        <span className="row">
-          <Trident size={22} lit={3} />
-          <b>그물마중</b>
-        </span>
-        <button type="button" className="btn sm ghost-dark" onClick={done}>
-          건너뛰기
-        </button>
-      </div>
-      <div className="onboard-body">
-        <div className="glow">
-          <Trident size={96} lit={s.lit} />
-        </div>
-        <div className="row prong-names" aria-label="세 갈래: 모으기, 싣기, 되살리기">
-          {["모으기", "싣기", "되살리기"].map((t, k) => (
-            <span key={t} className={k < s.lit ? "on" : ""}>
-              {t}
-            </span>
-          ))}
-        </div>
-        <h1 className="t-title pre">{s.title}</h1>
-        <p className="t-body pre soft">{s.body}</p>
-        <div className="row dots" aria-label={`${i + 1} / ${STORY.length}`}>
-          {STORY.map((_, k) => (
-            <i key={k} className={k === i ? "on" : ""} />
-          ))}
-        </div>
-      </div>
-      <Waves />
-      <div className="onboard-foot">
-        <button type="button" className="btn gold" onClick={() => (last ? (done(), go("/new")) : setI(i + 1))}>
-          {last ? "첫 수거 신청하기" : "다음"}
-        </button>
-      </div>
-    </div>
-  );
-}
-
 // ── 홈(레퍼런스 형태): 상태 알약 · 사진 히어로 · 지표 · 빠른 메뉴 · 할 일 ─────────
 function Home({ onMenu }: { onMenu: () => void }) {
   const { items, acks, warn } = useStore();
@@ -124,26 +52,16 @@ function Home({ onMenu }: { onMenu: () => void }) {
   const unsigned = items.filter((r) => r.status === "settled" && !acks[r.id]).length;
   return (
     <main className="page page-home">
-      <StatusRow
-        title="삽시도 어촌계"
-        sub="기기 저장"
-        chip={
-          <>
-            <Icon name="anchor" size={18} /> {next ? `${dday(next.departure)} ${next.departure.slice(11, 16)}` : "배편 없음"}
-          </>
-        }
-        onMenu={onMenu}
-      />
+      <HomeHead title="그물마중" place="삽시도 어촌계" extra={next ? `다음 배 ${short(next.departure)} ${next.departure.slice(11, 16)}` : undefined} onMenu={onMenu} />
       {warn && <p className="warn">저장 기록 일부 읽기 실패 · 예시 자료로 표시</p>}
       {next ? (
         <HeroCard photo={photoOf(next)} title={`${nameOf(next)} · ${amt(next.weight)}톤`} sub={`지금 ${list.find((t) => t.r === next)?.what ?? ""}`} cta={{ label: "자세히", href: `#/s/${encodeURIComponent(next.id)}` }}>
           <div className="hero-steps">
-            <Prongs r={next} />
             <Steps r={next} />
           </div>
         </HeroCard>
       ) : (
-        <HeroCard photo="/photos/gm/port.jpg" title="진행 중 수거 없음" sub="사진 한 장이면 신청할 수 있어요" cta={{ label: "신청", href: "#/new" }} />
+        <HeroCard photo="/photos/gm/port.jpg" title="진행 중 수거 없음" sub="사진 한 장으로 신청 가능" cta={{ label: "신청", href: "#/new" }} />
       )}
       <Metrics
         items={[
@@ -154,13 +72,12 @@ function Home({ onMenu }: { onMenu: () => void }) {
       />
       <SectionHead title="빠른 메뉴" more={{ href: "#/rules", label: "지킬 것" }} />
       <div className="quick-grid">
-        <QuickTile dark photo="/photos/gm/floats.jpg" icon="camera" title="사진으로 신청" sub="한 장이면 돼요" href="#/new" />
-        <QuickTile icon="sign" title="결과 확인 서명" sub={unsigned ? `${unsigned}건 남았어요` : "다 했어요"} href="#/settle" count={unsigned} />
+        <QuickTile dark photo="/photos/gm/floats.jpg" icon="camera" title="사진으로 신청" sub="종류·무게만 고르기" href="#/new" />
+        <QuickTile icon="sign" title="결과 확인 서명" sub={unsigned ? `서명 대기 ${unsigned}건` : "서명 대기 없음"} href="#/settle" />
         <QuickTile icon="list" title="수거 목록" sub={`${items.length}건 기록`} href="#/list" />
         <QuickTile icon="shield" title="보내기 전 지킬 것" sub="6가지" href="#/rules" />
       </div>
-      <SectionHead title={`할 일 ${list.length}`} />
-      <section className="card">{list.length ? list.map((t, k) => <TodoRow key={k} t={t} />) : <p className="t-body muted">할 일 없음</p>}</section>
+      <Worklist list={list} />
       <p className="t-caption center">{short(M.DEMO_DATE)} 기준 · 날짜·금액은 예시</p>
     </main>
   );
@@ -172,7 +89,7 @@ function Settlements() {
   const rows = items.filter((r) => r.status === "settled");
   return (
     <>
-      <TopBar title="결과 확인" logo />
+      <TopBar title="결과 확인" />
       <main className="page">
         <section className="card">
           <Table cols={["수거", "가져간 양·n", "아낀 돈·n", "서명"]} className="t-settle">
@@ -182,8 +99,10 @@ function Settlements() {
                 return (
                   <a key={r.id} className="trow" href={`#/s/${encodeURIComponent(r.id)}`}>
                     <span>
-                      <b>{nameOf(r)}</b>
-                      <small>{r.actual?.reason || "전부 가져감"}</small>
+                      <b>{r.kind}</b>
+                      <small>
+                        {short(r.departure)} · {r.actual?.reason || "전부 가져감"}
+                      </small>
                     </span>
                     <span className="n">
                       {amt(r.actual?.accepted ?? 0)}/{amt(r.actual?.total ?? 0)}

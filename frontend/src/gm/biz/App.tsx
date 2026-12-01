@@ -1,8 +1,8 @@
 // 그물마중 사업자 앱: 현황 · 수거 관리 · 정산 · 참고 자료 · 안내
-// 기능은 팀원 app/app.js(사업자 역할) 그대로, 화면은 그물마중 디자인(위쪽 띠 폭풍 남색)
+// 기능은 팀원 app/app.js(사업자 역할) 그대로, 화면은 은은한 바다색 단순 구성
 import { useEffect, useState } from "react";
-import { useStore, start, won, man, amt, sum, totals, nameOf, bizTodos, NAMES } from "../shared/store";
-import { Icon, TabBar, TopBar, Toasts, TodoRow, Table, Prongs, Steps, type Tab, useRoute, StatusRow, HeroCard, Metrics, SectionHead, QuickTile, photoOf } from "../shared/ui";
+import { useStore, start, won, man, amt, sum, totals, nameOf, short, bizTodos, NAMES } from "../shared/store";
+import { TabBar, TopBar, Toasts, Worklist, Table, Steps, type Tab, useRoute, HomeHead, HeroCard, Metrics, SectionHead, QuickTile, photoOf } from "../shared/ui";
 import { ListScreen, Detail, RulesScreen, GuideSheet } from "../shared/screens";
 
 export default function App() {
@@ -57,25 +57,15 @@ function Ops({ onMenu }: { onMenu: () => void }) {
   };
   return (
     <main className="page page-home">
-      <StatusRow
-        title="그물마중 사업자"
-        sub="기기 저장"
-        chip={
-          <>
-            <Icon name="bolt" size={18} /> 급한 일 {urgent.length}
-          </>
-        }
-        onMenu={onMenu}
-      />
+      <HomeHead title="그물마중 사업자" place="운영" extra={`급한 일 ${urgent.length}건`} onMenu={onMenu} />
       {first ? (
         <HeroCard photo={photoOf(first.r)} title={`${nameOf(first.r)} · ${amt(first.r.weight)}톤`} sub={`지금 ${first.what} · ${first.sub}`} cta={{ label: "처리하기", href: `#/s/${encodeURIComponent(first.r.id)}` }}>
           <div className="hero-steps">
-            <Prongs r={first.r} />
             <Steps r={first.r} />
           </div>
         </HeroCard>
       ) : (
-        <HeroCard photo="/photos/gm/port.jpg" title="급한 일 없음" sub="새 수거가 들어오면 여기에 보여요" />
+        <HeroCard photo="/photos/gm/port.jpg" title="급한 일 없음" sub="새 수거 신청 시 표시" />
       )}
       <Metrics
         items={[
@@ -86,13 +76,12 @@ function Ops({ onMenu }: { onMenu: () => void }) {
       />
       <SectionHead title="빠른 메뉴" more={{ href: "#/list", label: "수거 관리" }} />
       <div className="quick-grid">
-        <QuickTile dark photo="/photos/gm/gillnet.jpg" icon="doc" title="업체 조건 고르기" sub={`${n("registered")}건 기다려요`} href={pick("업체 조건 고르기")} />
-        <QuickTile icon="scale" title="정산 입력" sub="잰 무게·가져간 양" href={pick("정산 입력")} count={list.filter((t) => t.what === "정산 입력").length} />
+        <QuickTile dark photo="/photos/gm/gillnet.jpg" icon="doc" title="업체 조건 고르기" sub={`협의 중 ${n("registered")}건`} href={pick("업체 조건 고르기")} />
+        <QuickTile icon="scale" title="정산 입력" sub="잰 무게·가져간 양" href={pick("정산 입력")} />
         <QuickTile icon="won" title="정산표" sub="아낀 돈·팀 이익" href="#/ledger" />
         <QuickTile icon="map" title="참고 자료" sub="받는 업체·처리 가격" href="#/ref" />
       </div>
-      <SectionHead title={`할 일 ${list.length}`} />
-      <section className="card">{list.length ? list.map((t, k) => <TodoRow key={k} t={t} />) : <p className="t-body muted">할 일 없음</p>}</section>
+      <Worklist list={list} />
     </main>
   );
 }
@@ -104,7 +93,7 @@ function Ledger() {
   const pnl = rows.map(totals);
   return (
     <>
-      <TopBar title="정산" logo />
+      <TopBar title="정산" />
       <main className="page">
         <section className="card">
           <Table cols={["수거", "아낀 돈·n", "팀 이익·n", "서명"]} className="t-ledger">
@@ -115,9 +104,9 @@ function Ledger() {
                   return (
                     <a key={r.id} className="trow" href={`#/s/${encodeURIComponent(r.id)}`}>
                       <span>
-                        <b>{nameOf(r)}</b>
+                        <b>{r.kind}</b>
                         <small>
-                          {amt(r.actual?.accepted ?? 0)}/{amt(r.actual?.total ?? 0)}톤 가져감
+                          {short(r.departure)} · {amt(r.actual?.accepted ?? 0)}/{amt(r.actual?.total ?? 0)}톤
                         </small>
                       </span>
                       <span className={"n " + ((t?.savings ?? 0) < 0 ? "neg" : "")}>{t ? man(t.savings) : "—"}</span>
@@ -183,7 +172,7 @@ function Ref({ which }: { which: string }) {
   }, [key, file]);
   return (
     <>
-      <TopBar title="참고 자료" logo />
+      <TopBar title="참고 자료" />
       <main className="page">
         <div className="seg" role="group" aria-label="자료">
           {Object.entries(REF).map(([k, [l]]) => (

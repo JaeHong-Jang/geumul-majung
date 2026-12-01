@@ -7,7 +7,7 @@ import {
   won, man, tons, amt, kg, day, sailed, when, short, dday, sum, nameOf, mat, qName, qLabel, totals,
   NAMES, CHECK, ROUTE, RULES,
 } from "./store";
-import { TopBar, Group, KV, StatusBadge, Empty, Err, Prongs, Steps, Table, Sheet, go, shrink, GalleryHead, PhotoCard, SectionHead, PHOTO_CREDITS, photoOf } from "./ui";
+import { TopBar, Group, KV, StatusBadge, Empty, Err, Steps, Table, Sheet, go, shrink, GalleryHead, SectionHead, PHOTO_CREDITS, photoOf } from "./ui";
 
 // ── 수거 목록(갤러리형: 사진 머리 + 검색 + 상태 칩 + 사진 2열) ───────────────
 export function ListScreen({ biz, filter }: { biz: boolean; filter: string }) {
@@ -32,11 +32,28 @@ export function ListScreen({ biz, filter }: { biz: boolean; filter: string }) {
       </div>
       <SectionHead title={`최근 수거 ${rows.length}`} {...(biz ? {} : { more: { href: "#/new", label: "새로 신청" } })} />
       {rows.length ? (
-        <div className="pgrid">
-          {rows.map((r) => (
-            <PhotoCard key={r.id} r={r} />
-          ))}
-        </div>
+        <section className="card">
+          <Table cols={["그물", "톤·n", "출발·n", "상태"]} className="t-list">
+            {rows.map((r) => (
+              <a key={r.id} className="trow" href={`#/s/${encodeURIComponent(r.id)}`}>
+                <span>
+                  <b>{r.kind}</b>
+                  <small>
+                    {r.material} · {r.facility}
+                  </small>
+                </span>
+                <span className="n">{amt(r.weight)}</span>
+                <span className="n">
+                  {short(r.departure)}
+                  <small>{r.status === "settled" ? "도착" : dday(r.departure)}</small>
+                </span>
+                <span>
+                  <StatusBadge r={r} />
+                </span>
+              </a>
+            ))}
+          </Table>
+        </section>
       ) : (
         <Empty title="찾는 수거 없음" body="다른 상태나 검색어로 찾아볼 수 있어요" />
       )}
@@ -165,14 +182,13 @@ export function Detail({ id, biz }: { id: string; biz: boolean }) {
               <dd>{r.status === "settled" ? "도착" : dday(r.departure)}</dd>
             </div>
             <div>
-              <dt>보내기 전 확인</dt>
+              <dt>확인 항목</dt>
               <dd>
                 {checks.length}
                 <small>/{M.CHECKS.length}</small>
               </dd>
             </div>
           </dl>
-          <Prongs r={r} />
           <Steps r={r} />
         </section>
         <div className="dtabs" role="tablist">

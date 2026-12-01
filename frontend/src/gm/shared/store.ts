@@ -341,16 +341,11 @@ export const totals = (r: Rec): Totals | null => {
   }
 };
 
-// ── 진행 단계(택배 조회식) · 삼지창 세 갈래 ──────────────────────────
+// ── 진행 단계(택배 조회식) ──────────────────────────
 export const STEPS = ["신청", "조건 확정", "배 출발", "무게 재기", "정산", "서명"];
 /** 지금 단계 번호: 0 신청 … 5 서명, 6이면 끝 */
 export const stepOf = (r: Rec, acks: Record<string, string>) =>
   r.status === "registered" ? 1 : r.status === "confirmed" ? (sailed(r) ? 3 : 2) : acks[r.id] ? 6 : 5;
-/** 신청·조건 = 모으기, 배·무게 = 싣기, 정산·서명 = 되살리기 */
-export const prongOf = (r: Rec, acks: Record<string, string>): 1 | 2 | 3 => {
-  const n = stepOf(r, acks);
-  return n >= 5 ? 3 : n >= 2 ? 2 : 1;
-};
 
 // ── 할 일 ───────────────────────────────────────────────────
 export type Tone = "" | "warn" | "neg";
