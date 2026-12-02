@@ -307,17 +307,17 @@
     const neg = (v) => (v < 0 ? "neg" : "");
     return (
       top("정산") +
-      `<div class="stack"><section class="card tbl l">${thead(["수거", "아낀 돈·n", "팀 이익·n", "서명"])}${
+      `<div class="stack"><section class="card tbl l">${thead(["수거", "아낀 돈·n", "서명"])}${
         rows.length
           ? rows
               .map((r, i) => {
                 const t = pnl[i];
-                return `<a class="trow" href="#/s/${esc(r.id)}"><span><b>${esc(nameOf(r))}</b><small>${amt(r.actual.accepted)}/${amt(r.actual.total)}톤 가져감</small></span><span class="n ${neg(t?.savings)}">${t ? man(t.savings) : "—"}</span><span class="n ${neg(t?.margin)}">${t ? man(t.margin) : "—"}</span><span>${signed[r.id] ? `<span class="badge settled"><i></i>완료</span>` : `<span class="badge need"><i></i>대기</span>`}</span></a>`;
+                return `<a class="trow" href="#/s/${esc(r.id)}"><span><b>${esc(nameOf(r))}</b><small>${amt(r.actual.accepted)}/${amt(r.actual.total)}톤 가져감</small></span><span class="n ${neg(t?.savings)}">${t ? man(t.savings) : "—"}</span><span>${signed[r.id] ? `<span class="badge settled"><i></i>완료</span>` : `<span class="badge need"><i></i>대기</span>`}</span></a>`;
               })
               .join("") +
-            `<div class="trow sum"><span><b>합계</b><small>이용료 ${man(sum(pnl, (t) => t?.fee || 0))}</small></span><span class="n">${man(sum(pnl, (t) => t?.savings || 0))}</span><span class="n">${man(sum(pnl, (t) => t?.margin || 0))}</span><span></span></div>`
+            `<div class="trow sum"><span><b>합계</b></span><span class="n">${man(sum(pnl, (t) => t?.savings || 0))}</span><span></span></div>`
           : `<p class="empty">정산 끝난 수거 없음</p>`
-      }</section><p class="foot">팀 이익 = 이용료 − 건당 팀 비용</p></div>`
+      }</section></div>`
     );
   }
 
@@ -403,16 +403,14 @@
     `<dl class="kv">${rows.map(([k, v, cls]) => `<div><dt>${k}</dt><dd class="${cls || ""}">${esc(v)}</dd></div>`).join("")}</dl>`;
   const group = (title, body, foot = "") =>
     `<section class="group"><h3>${title}</h3><div class="card flat">${body}</div>${foot ? `<p class="foot">${foot}</p>` : ""}</section>`;
-  // 어민: 낸 돈·아낀 돈 / 사업자: 팀 이익까지
-  const results = (t, withMargin = biz()) =>
+  // 어민·사업자 같은 돈 표(팀 몫은 표시하지 않음)
+  const results = (t) =>
     kv([
       ["가져간 비율", nf(1).format(t.ratio) + "%"],
       ["못 가져간 양", tons(t.residual)],
       ["예전 처리비", won(t.baseline)],
       ["이번에 든 돈", won(t.cost)],
       ["아낀 돈", won(t.savings), t.savings < 0 ? "neg" : "pos"],
-      ["그물마중 이용료 (포함)", won(t.fee)],
-      ...(withMargin ? [["팀 이익", won(t.margin), t.margin < 0 ? "neg" : "pos"]] : []),
     ]);
   function terms(r) {
     const q = r.quotes[r.choice];
@@ -424,7 +422,6 @@
         ["가져가는 양 처리비", won(q.rate) + "/톤"],
         ["못 가져간 양 처리비", won(q.residualRate) + "/톤"],
         ["추가 작업비", won(q.extra) + "/건"],
-        ["이용료", won(r.feeRate) + "/톤"],
         ...(biz()
           ? [
               ["예전 처리비", won(r.baseRate) + "/톤"],
@@ -506,15 +503,15 @@
       .map((o) => {
         const m = o.money;
         const act =
-          s.status === "offering" && o.status === "open"
-            ? `<button type="button" class="btn ghost sm" data-act="sale-accept" data-lot="${esc(s.id)}" data-offer="${esc(o.id)}">이 값에 팔기</button>`
+          biz() && s.status === "offering" && o.status === "open"
+            ? `<button type="button" class="btn ghost sm" data-act="sale-accept" data-lot="${esc(s.id)}" data-offer="${esc(o.id)}">이 업체로 결정</button>`
             : `<span class="ai-tag ${o.status === "accepted" ? "pos" : ""}">${o.status === "accepted" ? "팔기로 함" : o.status === "declined" ? "마감" : "받는 중"}</span>`;
-        return `<li><b>${esc(o.buyer)}</b> ${won(o.price)}/톤 · ${o.validUntil}까지${o.condition ? ` · ${esc(o.condition)}` : ""}${m ? `<small>판 돈 ${won(m.revenue)} + 아낀 처리비 ${won(m.avoided)} − 준비비 ${won(m.prep)} − 수수료 ${won(m.teamFee)} = <strong>${won(m.siteGain)}</strong></small>` : ""}<div class="ai-row">${act}</div></li>`;
+        return `<li><b>${esc(o.buyer)}</b> ${won(o.price)}/톤 · ${o.validUntil}까지${o.condition ? ` · ${esc(o.condition)}` : ""}${m ? `<small>판 돈 ${won(m.revenue)} + 아낀 처리비 ${won(m.avoided)} − 준비비 ${won(m.prep)} = <strong>${won(m.siteGain)}</strong></small>` : ""}<div class="ai-row">${act}</div></li>`;
       })
       .join("");
     const form =
       biz() && s.status === "offering"
-        ? `<div class="offer-form">${field("사려는 업체", "o-buyer", "", "text", 'maxlength="40" placeholder="업체가 직접 내면 비움"')}${field("살 값 (원/톤)", "o-price", "", "number", 'placeholder="예: 200000"')}${field("유효 날짜", "o-until", M.DEMO_DATE.slice(0, 8) + "30", "date")}<div class="ai-row"><button type="button" class="btn ghost sm" data-act="sale-offer" data-lot="${esc(s.id)}">구매 제안 입력</button></div></div>`
+        ? `<div class="offer-form">${field("살 값 (원/톤)", "o-price", "", "number", 'placeholder="예: 200000"')}${field("유효 날짜", "o-until", M.DEMO_DATE.slice(0, 8) + "30", "date")}<div class="ai-row"><button type="button" class="btn ghost sm" data-act="sale-offer" data-lot="${esc(s.id)}">구매 제안 입력</button></div></div>`
         : "";
     return `<li class="lot"><p><b>${esc(s.kind)} · ${esc(s.material)} ${s.weight}톤</b> <span class="ai-tag ${GRADE[s.grade] ?? ""}">${esc(s.grade)}</span> <span class="ai-tag ${s.status === "sold" ? "pos" : ""}">${s.status === "sold" ? "팔림" : "파는 중"}</span></p>
       <small>${esc(s.origin)}${s.note ? ` · ${esc(s.note)}` : ""}</small>${s.fixes?.length ? `<small>할 일 · ${s.fixes.map(esc).join(" / ")}</small>` : ""}
@@ -538,10 +535,10 @@
     return group(
       "그물 팔기",
       (c && c.setAside ? kv([["따로 떼어 둔 양", `${c.setAside}톤`], ["처리로 보낼 양", `${c.processTons}톤`]]) : "") +
-      (c && c.lots ? kv([["판 양", `${c.tons}톤 · ${won(c.revenue)}`], ["집하장에 남은 돈", won(c.siteGain), c.siteGain >= 0 ? "pos" : "neg"], ["그물마중 수수료", won(c.teamFee)]]) : "") +
+      (c && c.lots ? kv([["판 양", `${c.tons}톤 · ${won(c.revenue)}`], ["집하장에 남은 돈", won(c.siteGain), c.siteGain >= 0 ? "pos" : "neg"]]) : "") +
         (lots ? `<ul class="lots">${lots}</ul>` : `<p class="muted">파는 그물 없음 · 종류별로 떼어 둔 그물·로프는 판매 가능</p>`) +
         add,
-      "준비비·수수료율은 예시 값 · 사는 값은 업체 제안만 사용",
+      "준비비는 예시 값 · 사는 값은 업체 제안만 사용 · 업체 결정은 시·수협 담당이 함",
     );
   }
   function readLot() {
@@ -701,7 +698,7 @@
               `<div class="trow q ${q === best ? "best" : ""}"><span><b>${esc(qName(q))}${q === best ? " · 더 쌈" : ""}</b><small>${esc(q.condition)}</small></span><span class="n">${amt(q.expected)}톤</span><span class="n">${t ? man(t.cost).replace("+", "") : "확인 필요"}</span></div>`,
           )
           .join(""),
-      "고르기는 사업자가 함",
+      "고르기는 시·수협 담당이 함",
     );
   }
 
@@ -723,7 +720,7 @@
     return (
       `<section class="group"><h3>업체 조건 비교</h3><div class="card flat">` +
       `<p class="notice">업체 알림 마감 ${when(M.noticeBy(r.departure, r.weight))} (${r.weight > 1 ? "하루 전" : "4시간 전"})</p>` +
-      `<p class="compare" id="compare"></p></div><p class="foot">드는 돈에 이용료 ${won(r.feeRate)}/톤 포함 · 처음 값은 예시</p></section>` +
+      `<p class="compare" id="compare"></p></div><p class="foot">처음 값은 예시</p></section>` +
       cards +
       `<p class="err" id="err" hidden></p><div class="actions"><button type="button" class="btn" data-act="confirm-quote">이 조건으로 확정</button><button type="button" class="btn ghost" data-act="draft-quote">임시 저장</button></div>`
     );
@@ -855,7 +852,7 @@
           field(
             "받는 업체",
             "facility",
-            "보령 지정 재활용업체 (가상)",
+            "관외 재활용업체 (가상)",
             "text",
             'maxlength="70"',
           ) +
@@ -1053,7 +1050,6 @@
         v = (n) => box.querySelector(`[name=${n}]`).value.trim();
       try {
         const body = { price: Number(v("o-price")), validUntil: v("o-until") };
-        if (v("o-buyer")) body.buyer = v("o-buyer");
         replaceItem(await window.GmServer.trade.offer(curId(), el.dataset.lot, body));
         toast("구매 제안 입력 완료");
       } catch (e) {
@@ -1063,7 +1059,7 @@
     async "sale-accept"(el) {
       try {
         replaceItem(await window.GmServer.trade.accept(curId(), el.dataset.lot, el.dataset.offer));
-        toast("팔기 확정");
+        toast("업체 결정 완료");
       } catch (e) {
         toast(e.message);
       }
@@ -1185,7 +1181,7 @@
           actual: null,
           // 단가 가정은 사업자 콘솔에서 조정 (시연 기본값)
           baseRate: 300000,
-          feeRate: 40000,
+          feeRate: 0,
           directCost: 110000,
         };
         save(r);

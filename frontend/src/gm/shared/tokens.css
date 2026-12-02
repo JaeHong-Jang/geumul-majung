@@ -988,10 +988,12 @@ dd.pos,
   padding: 3px 8px;
 }
 .t-settle .thead,
-.t-settle .trow,
+.t-settle .trow {
+  grid-template-columns: minmax(0, 1fr) 76px 70px 46px;
+}
 .t-ledger .thead,
 .t-ledger .trow {
-  grid-template-columns: minmax(0, 1fr) 76px 70px 46px;
+  grid-template-columns: minmax(0, 1fr) 76px 46px;
 }
 .t-quote .thead,
 .t-quote .trow {
@@ -1905,7 +1907,8 @@ a.trow:hover { background: #f6f9fb; }
 .ref-row small { font-size: var(--fs-caption); color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ref-row .tags { margin-top: 4px; }
 .tbl .trow > span.n { font-size: var(--fs-caption); font-weight: 600; }
-.t-settle .thead, .t-settle .trow, .t-ledger .thead, .t-ledger .trow { grid-template-columns: minmax(0, 1fr) 62px 72px 40px; }
+.t-settle .thead, .t-settle .trow { grid-template-columns: minmax(0, 1fr) 62px 72px 40px; }
+.t-ledger .thead, .t-ledger .trow { grid-template-columns: minmax(0, 1fr) 62px 40px; }
 
 /* ═══ 정렬 규칙: 카드 안 글자는 모두 var(--pad) 선에서 시작 ═══════════════ */
 .card { padding: var(--pad); gap: 12px; }

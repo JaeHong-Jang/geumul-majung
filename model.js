@@ -365,10 +365,10 @@
     return lots.map((lot) =>
       verify({
         photo: null,
-        facility: "보령 지정 재활용업체 (가상)",
+        facility: "관외 재활용업체 (가상)",
         actual: null,
         baseRate: 300000,
-        feeRate: 40000,
+        feeRate: 0,
         directCost: 110000,
         choice: lot.status === "registered" ? null : 1,
         route: routeOf(lot),

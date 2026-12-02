@@ -240,8 +240,8 @@ def seed() -> list[dict]:
     out = []
     for id_, kind, mat, w, bags, dep, status, note, checks, actual in _LOTS:
         r = {"id": id_, "kind": kind, "material": mat, "weight": w, "bags": bags, "departure": dep, "status": status,
-             "note": note, "photo": None, "facility": "보령 지정 재활용업체 (가상)", "actual": copy.deepcopy(actual),
-             "baseRate": 300000, "feeRate": 40000, "directCost": 110000,
+             "note": note, "photo": None, "facility": "관외 재활용업체 (가상)", "actual": copy.deepcopy(actual),
+             "baseRate": 300000, "feeRate": 0, "directCost": 110000,
              "choice": None if status == "registered" else 1, "quotes": defaults(w, dep),
              "packaging": PACK[id_][0], "route": route_of(id_, status)}
         r["bags"] = PACK[id_][1]
@@ -259,10 +259,10 @@ SEED_SALES = {
                      "intact": True, "attachments": [], "note": "뜸줄, 발줄 떼어 따로 묶음", "grade": "판매 후보", "fixes": [],
                      "buyers": [], "status": "sold", "acceptedOffer": "O1", "createdAt": None,
                      "offers": [{"id": "O1", "buyer": "가상 재생나일론 업체", "price": 200000, "validUntil": "2026-11-30",
-                                 "condition": "뜸줄, 발줄 제거 상태", "status": "accepted", "by": "운영", "at": None}]}],
+                                 "condition": "뜸줄, 발줄 제거 상태", "status": "accepted", "by": "처리업체", "at": None}]}],
     "SS-2611-006": [{"id": "S1", "kind": "폐로프", "material": "폴리프로필렌", "weight": 0.8, "origin": "쓰다가 배출", "separated": True,
                      "intact": True, "attachments": [], "note": "납심 없는 PP 로프만", "grade": "판매 후보", "fixes": [],
                      "buyers": [], "status": "offering", "acceptedOffer": None, "createdAt": None,
                      "offers": [{"id": "O1", "buyer": "가상 PP 펠릿 업체", "price": 120000, "validUntil": "2026-12-05",
-                                 "condition": "세척 전 상태, 차량 상차 가능", "status": "open", "by": "운영", "at": None}]}],
+                                 "condition": "세척 전 상태, 차량 상차 가능", "status": "open", "by": "처리업체", "at": None}]}],
 }

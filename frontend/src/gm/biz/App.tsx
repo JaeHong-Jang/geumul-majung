@@ -57,7 +57,7 @@ function Ops({ onMenu }: { onMenu: () => void }) {
   };
   return (
     <main className="page page-home">
-      <HomeHead title="그물마중 사업자" place="운영" extra={`급한 일 ${urgent.length}건`} onMenu={onMenu} />
+      <HomeHead title="그물마중 사업자" place="시·수협 담당" extra={`급한 일 ${urgent.length}건`} onMenu={onMenu} />
       {first ? (
         <HeroCard photo={photoOf(first.r)} title={`${nameOf(first.r)} · ${amt(first.r.weight)}톤`} sub={`지금 ${first.what} · ${first.sub}`} cta={{ label: "처리하기", href: `#/s/${encodeURIComponent(first.r.id)}` }}>
           <div className="hero-steps">
@@ -78,7 +78,7 @@ function Ops({ onMenu }: { onMenu: () => void }) {
       <div className="quick-grid">
         <QuickTile dark photo="/photos/gm/gillnet.jpg" icon="doc" title="업체 조건 고르기" sub={`협의 중 ${n("registered")}건`} href={pick("업체 조건 고르기")} />
         <QuickTile icon="scale" title="정산 입력" sub="잰 무게·가져간 양" href={pick("정산 입력")} />
-        <QuickTile icon="won" title="정산표" sub="아낀 돈·팀 이익" href="#/ledger" />
+        <QuickTile icon="won" title="정산표" sub="아낀 돈·서명" href="#/ledger" />
         <QuickTile icon="map" title="참고 자료" sub="받는 업체·처리 가격" href="#/ref" />
       </div>
       <Worklist list={list} />
@@ -86,7 +86,7 @@ function Ops({ onMenu }: { onMenu: () => void }) {
   );
 }
 
-// ── 정산: 아낀 돈·팀 이익·서명 ─────────────────────────────────────
+// ── 정산: 아낀 돈·서명 ─────────────────────────────────────
 function Ledger() {
   const { items, acks } = useStore();
   const rows = items.filter((r) => r.status === "settled");
@@ -96,7 +96,7 @@ function Ledger() {
       <TopBar title="정산" />
       <main className="page">
         <section className="card">
-          <Table cols={["수거", "아낀 돈·n", "팀 이익·n", "서명"]} className="t-ledger">
+          <Table cols={["수거", "아낀 돈·n", "서명"]} className="t-ledger">
             {rows.length ? (
               <>
                 {rows.map((r, i) => {
@@ -110,7 +110,6 @@ function Ledger() {
                         </small>
                       </span>
                       <span className={"n " + ((t?.savings ?? 0) < 0 ? "neg" : "")}>{t ? man(t.savings) : "—"}</span>
-                      <span className={"n " + ((t?.margin ?? 0) < 0 ? "neg" : "")}>{t ? man(t.margin) : "—"}</span>
                       <span>{acks[r.id] ? <span className="badge st-settled">완료</span> : <span className="badge need">대기</span>}</span>
                     </a>
                   );
@@ -118,10 +117,8 @@ function Ledger() {
                 <div className="trow sum">
                   <span>
                     <b>합계</b>
-                    <small>이용료 {man(sum(pnl, (t) => t?.fee ?? 0))}</small>
                   </span>
                   <span className="n">{man(sum(pnl, (t) => t?.savings ?? 0))}</span>
-                  <span className="n">{man(sum(pnl, (t) => t?.margin ?? 0))}</span>
                   <span />
                 </div>
               </>
@@ -130,7 +127,6 @@ function Ledger() {
             )}
           </Table>
         </section>
-        <p className="t-caption">팀 이익 = 이용료 − 건당 팀 비용</p>
       </main>
     </>
   );

@@ -11,9 +11,9 @@ from app.llm.mock import MockProvider
 from tests.conftest import H, mk_company
 
 PNG = "data:image/png;base64," + base64.b64encode(b"\x89PNG\r\n\x1a\n fake").decode()
-CERT = {"transcript": "계량증명서 No. 2611-0042\n요청자: 보령 지정 재활용업체\n일자 2026-11-27\n품명 폐어망 차량 충남80사1234\n"
+CERT = {"transcript": "계량증명서 No. 2611-0042\n요청자: 관외 재활용업체\n일자 2026-11-27\n품명 폐어망 차량 충남80사1234\n"
                       "총중량 12,340 kg\n공차중량 7,340 kg\n실중량 5,000 kg\n대천계량소",
-        "cert_no": "2611-0042", "requester": "보령 지정 재활용업체", "date": "2026-11-27", "item": "폐어망",
+        "cert_no": "2611-0042", "requester": "관외 재활용업체", "date": "2026-11-27", "item": "폐어망",
         "vehicle_no": "충남80사1234", "issuer": "대천계량소", "gross_kg": 12340, "tare_kg": 7340, "net_kg": 5000, "handwritten": False}
 
 

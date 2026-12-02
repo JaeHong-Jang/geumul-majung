@@ -25,17 +25,18 @@ def ids(real):
 
 
 def test_판매_돈_계산이_수익_구조_문서와_같다():
-    """01_전략/그물마중 수익 구조.md 4절 표: 1톤, 기존 처리비 33.2만 원/톤, 준비비 25.5만 원, 수수료 매각 10% + 절감 15%."""
+    """01_전략/그물마중 수익 구조.md 4절 표: 1톤, 기존 처리비 33.2만 원/톤, 준비비 25.5만 원.
+    수수료율은 0(2026-12-02 보령시 통화: 팀은 매각 대금·처리비에서 떼지 않음)."""
     rec = {}                                                          # 기본 avoidedRate 33.2만
-    for price, team, site in [(0, 38500, 38500), (200000, 69800, 207200), (500000, 99800, 477200)]:
+    for price, team, site in [(0, 0, 77000), (200000, 0, 277000), (500000, 0, 577000)]:
         m = circ.lot_money(rec, {"weight": 1}, price)
-        assert (m["teamFee"], m["siteGain"]) == (team, site)          # 7.0만·20.7만 / 10.0만·47.7만. 무상은 상한이 걸려 3.85만씩
-    low = circ.lot_money({"circ": {"avoidedRate": 300000}}, {"weight": 1}, 0)      # 남는 돈 4.5만: 예전 식은 팀 4.5만·집하장 0원
-    assert (low["savingFee"], low["siteGain"]) == (22500, 22500)
+        assert (m["teamFee"], m["siteGain"]) == (team, site)          # 판 돈 + 아낀 처리비 33.2만 - 준비비 25.5만
+    low = circ.lot_money({"circ": {"avoidedRate": 300000}}, {"weight": 1}, 0)      # 남는 돈 4.5만은 모두 집하장 몫
+    assert (low["savingFee"], low["siteGain"]) == (0, 45000)
     assert circ.lot_money({"circ": {"avoidedRate": 200000}}, {"weight": 1}, 0)["savingFee"] == 0   # 남는 돈이 없으면 절감 수수료도 없다
     seed = circ.lot_money({"baseRate": 300000}, {"weight": 1}, 200000)   # 시연 반출(처리 단가 30만)이어도 판매는 계약 단가로 센다
-    assert seed == {"tons": 1, "revenue": 200000, "avoided": 332000, "prep": 255000, "saleFee": 20000, "savingFee": 49800,
-                    "teamFee": 69800, "siteGain": 207200}
+    assert seed == {"tons": 1, "revenue": 200000, "avoided": 332000, "prep": 255000, "saleFee": 0, "savingFee": 0,
+                    "teamFee": 0, "siteGain": 277000}
     assert circ.check_offer({"buyer": "x", "price": 0, "validUntil": "2026-12-01"})["price"] == 0   # 무상 인수 허용
     with pytest.raises(circ.RuleError):
         circ.check_offer({"buyer": "x", "price": -1, "validUntil": "2026-12-01"})
@@ -76,9 +77,11 @@ def test_떼어_놓은_묶음을_판정하고_팔기까지(real, ids):
                      headers=site).status_code == 403
     o = real.post("/v1/gm/shipments/SS-2611-005/sales/S1/offers", json={"price": 210000, "validUntil": "2026-12-03"}, headers=rec).json()
     first = o["sales"][-1]["offers"][-1]
-    assert first["buyer"] == "가상 재생나일론 업체" and first["money"]["revenue"] == 252000 and first["money"]["teamFee"] == 84960   # 1.2톤·21만: 2.52만 + 5.976만
-    real.post("/v1/gm/shipments/SS-2611-005/sales/S1/offers", json={"buyer": "가상 PP 업체", "price": 180000, "validUntil": "2026-12-03"},
-              headers=op)
+    assert first["buyer"] == "가상 재생나일론 업체" and first["money"]["revenue"] == 252000 and first["money"]["teamFee"] == 0   # 1.2톤·21만, 수수료 없음
+    assert real.post("/v1/gm/shipments/SS-2611-005/sales/S1/offers", json={"buyer": "가상 PP 업체", "price": 180000,
+                     "validUntil": "2026-12-03"}, headers=op).status_code == 403     # 시·수협 담당은 제안하지 않고 결정만
+    pp = H(mk_company(real, "가상 PP 업체", "recycler"))
+    real.post("/v1/gm/shipments/SS-2611-005/sales/S1/offers", json={"price": 180000, "validUntil": "2026-12-03"}, headers=pp)
     mk = real.get("/v1/gm/market", headers=rec).json()
     mine = next(m for m in mk if m["shipment"] == "SS-2611-005")
     assert mine["bestOffer"] == 210000 and len(mine["mine"]) == 1
@@ -94,7 +97,7 @@ def test_떼어_놓은_묶음을_판정하고_팔기까지(real, ids):
 def test_대시보드_요약에_판매가_들어간다(real, ids):
     s = real.get("/v1/gm/summary", headers=H(ids["op"])).json()
     assert s["circulation"]["tons"] == 1 and s["circulation"]["revenue"] == 200000 and s["circulation"]["offering"] == 1
-    assert s["customerSavings"] == 254000                        # 기존 처리 흐름 숫자는 그대로
+    assert s["customerSavings"] == 526000                        # 처리 흐름 숫자(이용료 0원 기준)
 
 
 def test_업체_회신(real, ids):

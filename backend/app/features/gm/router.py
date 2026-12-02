@@ -1,5 +1,5 @@
 """그물마중 반출 API(/v1/gm). 웹·iOS 시제품이 기기 저장소 대신 부른다. 계산과 검증은 rules.py가 한다.
-역할: factory=집하장, operator=운영(조건 협의), recycler=지정 처리업체(검수)."""
+역할: factory=집하장, operator=시·수협 담당(업체·조건 결정), recycler=지정 처리업체(검수)."""
 import copy
 import os
 
@@ -15,12 +15,12 @@ from app.features.gm import circulation, rules
 
 router = APIRouter(prefix="/v1/gm", tags=["gm"])
 
-ROLE_NAME = {"factory": "집하장", "operator": "운영", "recycler": "처리업체"}
+ROLE_NAME = {"factory": "집하장", "operator": "시·수협 담당", "recycler": "처리업체"}
 CAN = {"route": {"factory", "operator"}, "create": {"factory", "operator"}, "quotes": {"operator"}, "confirm": {"operator"},
        "settle": {"recycler", "operator"}, "reset": {"operator"}}
 NEW_FIELDS = ("kind", "material", "weight", "bags", "packaging", "route", "departure", "note", "checks", "photo", "facility",
               "baseRate", "feeRate", "directCost")
-DEFAULT_RATES = {"facility": "보령 지정 재활용업체 (가상)", "baseRate": 300000, "feeRate": 40000, "directCost": 110000}
+DEFAULT_RATES = {"facility": "관외 재활용업체 (가상)", "baseRate": 300000, "feeRate": 0, "directCost": 110000}
 
 
 def _allow(me: Company, action: str) -> None:

@@ -204,8 +204,8 @@ export function Detail({ id, biz }: { id: string; biz: boolean }) {
   );
 }
 
-// 어민: 낸 돈·아낀 돈 / 사업자: 팀 이익까지
-function Results({ t, biz }: { t: Totals; biz: boolean }) {
+// 어민·사업자 같은 돈 표(팀 몫은 표시하지 않음)
+function Results({ t }: { t: Totals }) {
   return (
     <KV
       rows={[
@@ -214,8 +214,6 @@ function Results({ t, biz }: { t: Totals; biz: boolean }) {
         ["예전 처리비", won(t.baseline)],
         ["이번에 든 돈", won(t.cost)],
         ["아낀 돈", won(t.savings), t.savings < 0 ? "neg" : "pos"],
-        ["그물마중 이용료 (포함)", won(t.fee)],
-        ...(biz ? ([["팀 이익", won(t.margin), t.margin < 0 ? "neg" : "pos"]] as [string, string, string][]) : []),
       ]}
     />
   );
@@ -232,7 +230,6 @@ function Terms({ r, biz }: { r: Rec; biz: boolean }) {
           ["가져가는 양 처리비", won(q.rate) + "/톤"],
           ["못 가져간 양 처리비", won(q.residualRate) + "/톤"],
           ["추가 작업비", won(q.extra) + "/건"],
-          ["이용료", won(r.feeRate) + "/톤"],
           ...(biz
             ? ([
                 ["예전 처리비", won(r.baseRate) + "/톤"],
@@ -285,7 +282,7 @@ function FlowPane({ r, biz }: { r: Rec; biz: boolean }) {
       )}
       {t && (
         <Group title="돈">
-          <Results t={t} biz={biz} />
+          <Results t={t} />
         </Group>
       )}
       <Group title="결과 확인 서명" foot="업체와 집하장이 같은 결과에 각각 서명">
@@ -331,7 +328,7 @@ function QuoteView({ r }: { r: Rec }) {
   const ok = rows.filter(([, t]) => t);
   const best = ok.length ? ok.reduce((a, b) => ((b[1]?.cost ?? 0) < (a[1]?.cost ?? 0) ? b : a))[0] : null;
   return (
-    <Group title="업체 조건 2가지" foot="고르기는 사업자가 함">
+    <Group title="업체 조건 2가지" foot="고르기는 시·수협 담당이 함">
       <p className="notice">업체 알림 마감 {when(M.noticeBy(r.departure, r.weight))}</p>
       <Table cols={["방법", "가져갈 양·n", "드는 돈·n"]} className="t-quote">
         {rows.map(([q, t]) => (
@@ -404,7 +401,7 @@ function QuoteEditor({ r }: { r: Rec }) {
   };
   return (
     <>
-      <Group title="업체 조건 비교" foot={`드는 돈에 이용료 ${won(r.feeRate)}/톤 포함 · 처음 값은 예시`}>
+      <Group title="업체 조건 비교" foot="처음 값은 예시">
         <p className="notice">
           업체 알림 마감 {when(M.noticeBy(r.departure, r.weight))} ({r.weight > 1 ? "하루 전" : "4시간 전"})
         </p>
@@ -589,7 +586,7 @@ function SettleEditor({ r }: { r: Rec }) {
           <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} /> 무게표를 집하장·업체와 맞춰 봄
         </label>
       </Group>
-      <Group title="예상 정산">{t ? <Results t={t} biz /> : <p className="t-body muted">잰 무게와 그보다 작은 가져간 양 입력 필요</p>}</Group>
+      <Group title="예상 정산">{t ? <Results t={t} /> : <p className="t-body muted">잰 무게와 그보다 작은 가져간 양 입력 필요</p>}</Group>
       <Err msg={err} />
       <div className="actions">
         <button type="button" className="btn" disabled={!agree} onClick={settle}>
@@ -903,7 +900,7 @@ function Circulation({ r, biz }: { r: Rec; biz: boolean }) {
     </label>
   );
   return (
-    <Group title="그물 팔기" foot="준비비·수수료율은 예시 값 · 사는 값은 업체 제안만 사용">
+    <Group title="그물 팔기" foot="준비비는 예시 값 · 사는 값은 업체 제안만 사용 · 업체 결정은 시·수협 담당이 함">
       {c?.setAside ? (
         <KV
           rows={[
@@ -917,7 +914,6 @@ function Circulation({ r, biz }: { r: Rec; biz: boolean }) {
           rows={[
             ["판 양", `${c.tons}톤 · ${won(c.revenue)}`],
             ["집하장에 남은 돈", won(c.siteGain), c.siteGain >= 0 ? "pos" : "neg"],
-            ["그물마중 수수료", won(c.teamFee)],
           ]}
         />
       ) : null}
@@ -1002,12 +998,12 @@ function Circulation({ r, biz }: { r: Rec; biz: boolean }) {
   );
 }
 function LotView({ r, s, biz }: { r: Rec; s: Sale; biz: boolean }) {
-  const [o, setO] = useState({ buyer: "", price: "", until: M.DEMO_DATE.slice(0, 8) + "30" });
+  const [o, setO] = useState({ price: "", until: M.DEMO_DATE.slice(0, 8) + "30" });
   const accept = async (offer: string) => {
     try {
       const sv = server();
       if (sv) replaceItem(await sv.trade.accept(r.id, s.id, offer));
-      toast("팔기 확정");
+      toast("업체 결정 완료");
     } catch (e) {
       toast((e as Error).message);
     }
@@ -1017,7 +1013,6 @@ function LotView({ r, s, biz }: { r: Rec; s: Sale; biz: boolean }) {
     if (!sv) return;
     try {
       const body: Record<string, string | number> = { price: Number(o.price), validUntil: o.until };
-      if (o.buyer.trim()) body.buyer = o.buyer.trim();
       replaceItem(await sv.trade.offer(r.id, s.id, body));
       toast("구매 제안 입력 완료");
     } catch (e) {
@@ -1044,12 +1039,12 @@ function LotView({ r, s, biz }: { r: Rec; s: Sale; biz: boolean }) {
               <b>{x.buyer}</b> {won(x.price)}/톤 · {x.validUntil}까지{x.condition ? ` · ${x.condition}` : ""}
               {x.money && (
                 <small>
-                  판 돈 {won(x.money.revenue)} + 아낀 처리비 {won(x.money.avoided)} − 준비비 {won(x.money.prep)} − 수수료 {won(x.money.teamFee)} = <strong>{won(x.money.siteGain)}</strong>
+                  판 돈 {won(x.money.revenue)} + 아낀 처리비 {won(x.money.avoided)} − 준비비 {won(x.money.prep)} = <strong>{won(x.money.siteGain)}</strong>
                 </small>
               )}
-              {s.status === "offering" && x.status === "open" ? (
+              {biz && s.status === "offering" && x.status === "open" ? (
                 <button type="button" className="btn ghost sm" onClick={() => void accept(x.id)}>
-                  이 값에 팔기
+                  이 업체로 결정
                 </button>
               ) : (
                 <span className={"tag " + (x.status === "accepted" ? "pos" : "")}>{x.status === "accepted" ? "팔기로 함" : x.status === "declined" ? "마감" : "받는 중"}</span>
@@ -1062,10 +1057,6 @@ function LotView({ r, s, biz }: { r: Rec; s: Sale; biz: boolean }) {
       </ul>
       {biz && s.status === "offering" && (
         <div className="form">
-          <label className="field">
-            <span>사려는 업체</span>
-            <input type="text" maxLength={40} placeholder="업체가 직접 내면 비움" value={o.buyer} onChange={(e) => setO({ ...o, buyer: e.target.value })} />
-          </label>
           <label className="field">
             <span>살 값 (원/톤)</span>
             <input type="number" placeholder="예: 200000" value={o.price} onChange={(e) => setO({ ...o, price: e.target.value })} />

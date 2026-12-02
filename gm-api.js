@@ -110,9 +110,8 @@
   const trade = {
     checkLot: (id, lot) => call("factory", "POST", path(id) + "/sales/check", { lot }, 20000),
     addLot: (id, lot) => call("factory", "POST", path(id) + "/sales", { lot }, 20000),
-    // 업체 이름을 적으면 운영이 전화·문자로 받은 제안을 대신 입력, 비우면 업체 계정이 직접 제안
-    offer: (id, lot, body) =>
-      call(body.buyer ? "operator" : "recycler", "POST", path(id) + "/sales/" + lot + "/offers", body),
+    // 매입 제안은 업체 계정이 직접 낸다(시·수협 담당은 제안하지 않고 결정만 함)
+    offer: (id, lot, body) => call("recycler", "POST", path(id) + "/sales/" + lot + "/offers", body),
     accept: (id, lot, offer) => call("operator", "POST", path(id) + "/sales/" + lot + "/accept", { offer }),
     market: () => call("recycler", "GET", "/market"),
     reply: (id, idx, body) => call("recycler", "POST", path(id) + "/quotes/" + idx + "/reply", body),

@@ -1,5 +1,5 @@
 """그물마중 자원 순환 판매·업체 회신·서류(/v1/gm).
-- 판매: 떼어 놓은 묶음을 판매 가능 판정(gm_grade) → 판매 등록 → 업체 매입 제안 → 운영 수락 → 판매 정산
+- 판매: 떼어 놓은 묶음을 판매 가능 판정(gm_grade) → 판매 등록 → 업체 매입 제안 → 시·수협 담당 결정 → 판매 정산
 - 업체 회신: 지정 처리업체가 인수 조건(예상 인수량, 단가, 유효일)을 직접 보냄
 - 서류: 반출 단계에 맞는 서류 목록과 초안(gm_docs), 인쇄용 HTML"""
 import copy
@@ -20,7 +20,7 @@ from app.features.gm import rules
 from app.features.gm.router import _allow, _get, _save, ensure_seed, view
 
 router = APIRouter(prefix="/v1/gm", tags=["gm-trade"])
-SALE_CAN = {"sell": {"factory", "operator"}, "offer": {"recycler", "operator"}, "accept": {"operator"},
+SALE_CAN = {"sell": {"factory", "operator"}, "offer": {"recycler"}, "accept": {"operator"},
             "reply": {"recycler", "operator"}}
 
 
@@ -82,13 +82,13 @@ def add_sale(sid: str, body: dict = Body(...), me: Company = Depends(current_com
 @router.post("/shipments/{sid}/sales/{lot_id}/offers", status_code=201)
 def offer(sid: str, lot_id: str, body: dict = Body(...), me: Company = Depends(current_company),
           session: Session = Depends(get_session)):
-    """매입 제안. 업체는 자기 이름으로, 운영은 전화·문자로 받은 제안을 업체 이름과 함께 대신 입력."""
+    """매입 제안. 업체가 자기 이름으로 낸다(시·수협 담당은 제안하지 않고 결정만 한다)."""
     _can(me, "offer")
     row = _get(session, sid)
     r, s = _lot(row, lot_id)
     if s["status"] != "offering":
         raise HTTPException(409, "이미 판매가 끝난 묶음")
-    o = _rule(circ.check_offer, {**body, "buyer": me.name if me.role == "recycler" else body.get("buyer")})
+    o = _rule(circ.check_offer, {**body, "buyer": me.name})
     if circ.is_past(o["validUntil"], rules.today()):
         raise HTTPException(400, "제안 유효일이 이미 지남")
     s["offers"].append({**o, "id": circ.next_id(s["offers"], "O"), "status": "open", "by": ROLE(me), "at": iso(now()),
@@ -198,4 +198,4 @@ def document_html(sid: str, key: str, me: Company = Depends(current_company), se
 
 
 def ROLE(me: Company) -> str:
-    return {"factory": "집하장", "operator": "운영", "recycler": "처리업체"}.get(me.role, me.role)
+    return {"factory": "집하장", "operator": "시·수협 담당", "recycler": "처리업체"}.get(me.role, me.role)

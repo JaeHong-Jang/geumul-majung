@@ -684,7 +684,7 @@ dialog ul {
 .rules dd small { display: block; color: var(--muted); font-size: var(--fs-5); margin-top: 2px; }
 .ok-line { padding: 12px 0; font-weight: 700; color: var(--ocean); }
 .tbl.p .thead, .tbl.p .trow { grid-template-columns: minmax(0, 1fr) 60px 80px; }
-.tbl.l .thead, .tbl.l .trow { grid-template-columns: minmax(0, 1fr) 70px 64px 46px; }
+.tbl.l .thead, .tbl.l .trow { grid-template-columns: minmax(0, 1fr) 70px 46px; }
 .trow.sum { border-top: 2px solid #cfd8df; font-weight: 750; }
 .sec-sub { font-size: var(--fs-5); color: var(--muted); padding-bottom: 6px; }
 .ref-row { display: grid; gap: 3px; padding: 10px 0; border-top: 1px solid var(--line); font-size: var(--fs-4); }

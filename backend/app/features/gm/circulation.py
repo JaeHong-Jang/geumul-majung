@@ -16,9 +16,10 @@ from datetime import date
 
 from app.features.gm.rules import RuleError, amount, calendar_day, js_round, positive_weight, require_text, won
 
-# 팀 가정. 실증에서 재서 바꾼다(수익 구조 4절: 톤당 8시간 × 21,849원, 추가 운송 8만 원, 수수료 10%·15%)
+# 팀 가정. 실증에서 재서 바꾼다(수익 구조 4절: 톤당 8시간 × 21,849원, 추가 운송 8만 원)
+# 수수료율은 0: 팀은 매각 대금·처리비에서 떼지 않는다(2026-12-02 보령시 해양정책과 통화, 그물 대금은 시에 정산)
 # avoidedRate: 2026 보령 도서 계약 2억 650만 원/500톤 중 처리분(80.4%) = 톤당 약 33만 2천 원 [계산]
-DEFAULTS = {"prepRate": 175000, "haulRate": 80000, "saleFeePct": 10, "savingFeePct": 15, "avoidedRate": 332000}
+DEFAULTS = {"prepRate": 175000, "haulRate": 80000, "saleFeePct": 0, "savingFeePct": 0, "avoidedRate": 332000}
 ORIGINS = ("쓰다가 배출", "조업 중 인양", "침적 수거", "해안 수거", "모름")
 GEAR = ("폐자망", "폐어망", "폐로프", "폐통발 그물", "폐부표", "혼합 그물")
 ATTACH = ("뜸줄", "발줄", "납 봉돌", "부표", "철 틀", "금속 고리")

@@ -7,10 +7,11 @@ const model = require("./model.js");
 test("5톤 반출의 실제 인수 중량별 정산이 사업 실증안과 일치한다", () => {
   const lot = model.seed()[0];
   const quote = lot.quotes[1];
+  // 이용료 0원(2026-12-02 시 통화: 팀은 처리비에서 떼지 않음). 팀 몫(margin)은 건당 직접비만큼 음수
   for (const [accepted, cost, savings, fee, margin] of [
-    [2, 1540000, -40000, 80000, -30000],
-    [3, 1460000, 40000, 120000, 10000],
-    [4, 1380000, 120000, 160000, 50000],
+    [2, 1460000, 40000, 0, -110000],
+    [3, 1340000, 160000, 0, -110000],
+    [4, 1220000, 280000, 0, -110000],
   ]) {
     assert.deepEqual(model.calculate(lot, quote, 5, accepted), {
       baseline: 1500000,
@@ -22,8 +23,8 @@ test("5톤 반출의 실제 인수 중량별 정산이 사업 실증안과 일�
       ratio: accepted * 20,
     });
   }
-  assert.equal(model.calculate(lot, quote, 5, 2.75).margin, 0);
-  assert.equal(model.calculate(lot, quote, 5, 4, 0).cost, 1180000);
+  assert.equal(model.calculate(lot, quote, 5, 2.75).margin, -110000);
+  assert.equal(model.calculate(lot, quote, 5, 4, 0).cost, 1020000);
   assert.equal(model.calculate(lot, quote, 5, 0).fee, 0);
   assert.equal(model.calculate(lot, quote, 5, 5).residual, 0);
 });
@@ -108,7 +109,7 @@ test("오프라인 브라우저용 전역 API와 독립된 시연 데이터, 중
   assert.equal(lots.length, new Set(lots.map((r) => r.id)).size);
   assert.equal(lots.filter((r) => r.status === "settled").length, 2);
   assert.equal(lots[0].departure, "2026-11-27T08:30");
-  assert.equal(lots[0].facility, "보령 지정 재활용업체 (가상)");
+  assert.equal(lots[0].facility, "관외 재활용업체 (가상)");
   assert.equal(model.allocateId(lots), "SS-2611-007");
   assert.equal(model.allocateId(lots, "2026-12-01"), "SS-2612-001");
   assert.equal(model.noticeBy("2026-11-27T08:30"), "2026-11-26T08:30");

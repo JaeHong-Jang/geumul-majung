@@ -160,7 +160,7 @@ function Create() {
     bags: "",
     routeMode: M.ROUTES[0] ?? "",
     departure: M.DEMO_DATE + "T13:00",
-    facility: "보령 지정 재활용업체 (가상)",
+    facility: "관외 재활용업체 (가상)",
     note: "",
     checks: [],
   });
@@ -198,7 +198,7 @@ function Create() {
         choice: null,
         actual: null,
         baseRate: 300000, // 단가 가정은 사업자가 조정(시연 기본값)
-        feeRate: 40000,
+        feeRate: 0,
         directCost: 110000,
       };
       save(r);

@@ -26,6 +26,8 @@ EXCEPTIONS = {
         "됩니다", "되었습니다", "했습니다", "합니다"],
     "app/features/gm/rules.py": ["금속 고리·추 제거", "패각·진흙 등 이물 제거"],   # 화면(model.js, Model.swift)과 맞춰야 하는 점검 항목 값
     "app/agents/gm/intake.py": ["금속 고리·추 제거", "패각·진흙 등 이물 제거"],   # 같은 점검 항목 값(rules.CHECKS와 같아야 함)
+    "app/features/gm/router.py": ["시·수협 담당"],                             # 역할 이름(화면 표기와 같음, 2026-12-02 보령시 통화 뒤 '운영'에서 바꿈)
+    "app/features/gm/trade.py": ["시·수협 담당"],                              # 같은 역할 이름(router.ROLE_NAME과 같아야 함)
     "app/agents/gm/scan.py": ["너는 한국 계량증명서(계근표) 사진을 읽는 도구다"],   # LLM 시스템 프롬프트('아니다'의 '니다')
     "app/tools/data.py": ["\\s*[·･・‧]\\s*"],                                    # 데이터 읽기 중간점 변환 정규식
     "app/tools/knowledge.py": ["해야\\s*할|알려\\s*줘"],                           # 질문에서 뺄 말 정규식(사용자가 쓰는 말)

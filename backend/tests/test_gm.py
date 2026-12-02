@@ -14,12 +14,13 @@ def lot(i=0):
 def test_5톤_반출의_인수량별_정산이_실증안과_같다():
     r = lot()
     q = r["quotes"][1]
-    for accepted, cost, savings, fee, margin in [(2, 1540000, -40000, 80000, -30000), (3, 1460000, 40000, 120000, 10000),
-                                                 (4, 1380000, 120000, 160000, 50000)]:
+    # 이용료 0원(2026-12-02 시 통화: 팀은 처리비에서 떼지 않음). 팀 몫(margin)은 건당 직접비만큼 음수로 남는다
+    for accepted, cost, savings, fee, margin in [(2, 1460000, 40000, 0, -110000), (3, 1340000, 160000, 0, -110000),
+                                                 (4, 1220000, 280000, 0, -110000)]:
         assert rules.calculate(r, q, 5, accepted) == {"baseline": 1500000, "cost": cost, "savings": savings, "fee": fee,
                                                       "margin": margin, "residual": 5 - accepted, "ratio": accepted * 20}
-    assert rules.calculate(r, q, 5, 2.75)["margin"] == 0
-    assert rules.calculate(r, q, 5, 4, 0)["cost"] == 1180000
+    assert rules.calculate(r, q, 5, 2.75)["margin"] == -110000
+    assert rules.calculate(r, q, 5, 4, 0)["cost"] == 1020000
     assert rules.calculate(r, q, 5, 0)["fee"] == 0
     assert rules.calculate(r, q, 5, 5)["residual"] == 0
 
@@ -98,7 +99,7 @@ def ids(client):
 def test_대시보드_숫자가_시제품_화면과_같다(client, ids):
     s = client.get("/v1/gm/summary", headers=H(ids["op"])).json()
     assert (s["count"], s["plannedWeight"], s["settledAccepted"], s["acceptRatio"]) == (6, 15.1, 6.8, 84.0)
-    assert s["customerSavings"] == 254000          # 화면 '누적 고객 절감 +25.4만 원'
+    assert s["customerSavings"] == 526000          # 이용료 0원 기준 누적 고객 절감 52.6만 원
     assert s["departingToday"] == 1
 
 
@@ -115,20 +116,20 @@ def test_등록부터_정산까지_역할별로_간다(client, ids):
     assert client.post(f"{sid}/confirm", json={"choice": 1}, headers=site).status_code == 403     # 집하장은 확정 못 함
     assert client.post(f"{sid}/settle", json={}, headers=rec).status_code == 409                    # 확정 전 정산 불가
     c = client.post(f"{sid}/confirm", json={"choice": 1, "version": s["version"]}, headers=op)
-    assert c.status_code == 200 and c.json()["totals"]["savings"] == 120000
+    assert c.status_code == 200 and c.json()["totals"]["savings"] == 280000
     assert client.put(f"{sid}/quotes", json={"quotes": s["quotes"]}, headers=op).status_code == 409   # 확정 뒤 조건 수정 불가
 
     p = client.post(f"{sid}/preview", json={"total": 5, "accepted": 2}, headers=rec).json()
-    assert (p["savings"], p["margin"]) == (-40000, -30000)
+    assert (p["savings"], p["margin"]) == (40000, -110000)
     bad = client.post(f"{sid}/settle", json={"total": 5, "accepted": 6, "reference": "x"}, headers=rec)
     assert bad.status_code == 400 and "초과" in bad.json()["detail"]
     assert client.post(f"{sid}/settle", json={"total": 5, "accepted": 4, "reference": "W-1"}, headers=rec).json()["detail"] \
         == "잔재물 사유 입력 필요"
     done = client.post(f"{sid}/settle", json={"total": 5, "accepted": 4, "reference": "W-1", "reason": "로프 혼입"},
                        headers=rec).json()
-    assert done["status"] == "settled" and done["totals"]["margin"] == 50000
+    assert done["status"] == "settled" and done["totals"]["margin"] == -110000
     assert [h["action"] for h in done["history"]] == ["등록", "조건 확정", "검수 정산"]
-    assert [h["role"] for h in done["history"]] == ["집하장", "운영", "처리업체"]
+    assert [h["role"] for h in done["history"]] == ["집하장", "시·수협 담당", "처리업체"]
 
 
 def test_출항_전_정산과_낡은_화면의_수정을_막는다(client, ids):
